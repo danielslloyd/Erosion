@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fantasy Map Creator</title>
     <script src="https://d3js.org/d3.v4.min.js"></script>
+    <script src="patch-fractal.js"></script>
     <style>
         * {
             margin: 0;
@@ -12,34 +13,570 @@
             box-sizing: border-box;
         }
 
+        :root {
+            --bg: #12182b;
+            --panel: #16213e;
+            --panel-2: #1b2a4a;
+            --strip: #101a33;
+            --line: #0f3460;
+            --accent: #e94560;
+            --accent-2: #53a8b6;
+            --text: #e8ecf4;
+            --muted: #8fa3bb;
+            --dim: #6d7f96;
+        }
+
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: #1a1a2e;
-            color: #eee;
+            background: var(--bg);
+            color: var(--text);
+            height: 100vh;
             overflow: hidden;
-            height: 100vh;
-        }
-
-        #app-container {
             display: flex;
-            height: 100vh;
+            flex-direction: column;
         }
 
-        #controls-panel {
-            width: 320px;
-            background: #16213e;
-            padding: 15px;
-            overflow-y: auto;
-            border-right: 2px solid #0f3460;
+        button {
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 0.85em;
+            color: var(--text);
+            background: transparent;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        /* ---------------- ribbon ---------------- */
+
+        #ribbon {
+            flex: none;
+            position: relative;
+            background: var(--panel);
+            border-bottom: 1px solid var(--line);
+            z-index: 20;
+        }
+
+        .ribbon-tabs {
+            display: flex;
+            align-items: stretch;
+            gap: 2px;
+            padding: 0 10px;
+            background: var(--strip);
+        }
+
+        .ribbon-brand {
+            display: flex;
+            align-items: center;
+            padding: 0 18px 0 4px;
+            font-size: 0.92em;
+            font-weight: bold;
+            color: var(--accent);
+            white-space: nowrap;
+        }
+
+        .ribbon-tabs button {
+            padding: 9px 16px;
+            border-radius: 6px 6px 0 0;
+            color: var(--muted);
+            font-size: 0.8em;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .ribbon-tabs button:hover {
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text);
+        }
+
+        .ribbon-tabs button.active {
+            background: var(--panel);
+            color: #fff;
+            box-shadow: inset 0 2px 0 var(--accent);
+        }
+
+        .ribbon-body {
+            height: 104px;
+            padding: 5px 6px 0;
+        }
+
+        .ribbon-page {
+            display: none;
+            height: 100%;
+        }
+
+        .ribbon-page.active {
+            display: flex;
+            align-items: stretch;
+        }
+
+        .rgroup {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 0 9px;
+            border-right: 1px solid var(--line);
+        }
+
+        .rgroup:last-child {
+            border-right: none;
+        }
+
+        .rgroup-items {
+            display: flex;
+            align-items: flex-start;
+            gap: 3px;
+            flex: 1;
+            padding-top: 2px;
+        }
+
+        .rgroup-label {
+            text-align: center;
+            font-size: 0.64em;
+            color: var(--dim);
+            padding: 3px 0 5px;
+            white-space: nowrap;
+        }
+
+        /* ---------------- ribbon commands ---------------- */
+
+        .cmd {
+            display: flex;
+            flex-direction: column;
+            width: 72px;
+        }
+
+        .cmd.wide { width: 90px; }
+
+        .cmd.disabled {
+            opacity: 0.35;
+            pointer-events: none;
+        }
+
+        .cmd-main {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            padding: 7px 2px 5px;
+            border-radius: 5px 5px 0 0;
+            font-size: 0.68em;
+            font-weight: 600;
+            line-height: 1.2;
+            text-align: center;
+        }
+
+        .cmd.single .cmd-main {
+            border-radius: 5px;
+            padding-bottom: 9px;
+        }
+
+        .cmd-glyph {
+            font-size: 20px;
+            line-height: 1;
+            color: var(--accent-2);
+        }
+
+        .cmd-main:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .cmd-more {
+            padding: 2px 0 4px;
+            border-radius: 0 0 5px 5px;
+            color: var(--muted);
+            font-size: 0.6em;
+        }
+
+        .cmd-more:hover {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text);
+        }
+
+        .cmd.open .cmd-main,
+        .cmd.open .cmd-more {
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        .cmd-main.toggle.active {
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .cmd-main.toggle.active .cmd-glyph {
+            color: #fff;
+        }
+
+        .rbtn {
+            padding: 6px 11px;
+            border-radius: 5px;
+            background: var(--panel-2);
+            color: var(--muted);
+            font-size: 0.72em;
+            white-space: nowrap;
+            text-align: left;
+        }
+
+        .rbtn:hover {
+            background: var(--line);
+            color: var(--text);
+        }
+
+        .rbtn.active {
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .rstack {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            justify-content: center;
+        }
+
+        .rcols {
+            display: flex;
+            gap: 14px;
+        }
+
+        .rcheck {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 2px 5px;
+            border-radius: 4px;
+            font-size: 0.72em;
+            color: var(--muted);
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .rcheck:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text);
+        }
+
+        .rcheck.checked {
+            color: var(--text);
+        }
+
+        .rcheck input {
+            width: auto;
+            margin: 0;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        .rfield {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.7em;
+            color: var(--muted);
+        }
+
+        .rfield-name { width: 56px; }
+
+        .rfield input[type="range"] {
+            width: 104px;
+            margin: 0;
+        }
+
+        .rfield-val {
+            width: 32px;
+            text-align: right;
+            color: var(--accent-2);
+        }
+
+        body.mode-3d .only-2d {
+            opacity: 0.3;
+            pointer-events: none;
+        }
+
+        /* ---------------- popouts ---------------- */
+
+        .popout {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            z-index: 40;
+            width: 278px;
+            padding: 13px 14px 6px;
+            background: var(--panel-2);
+            border: 1px solid var(--line);
+            border-top: none;
+            border-radius: 0 0 8px 8px;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+        }
+
+        .popout.open {
+            display: block;
+        }
+
+        .popout-title {
+            font-size: 0.66em;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: var(--accent-2);
+            margin-bottom: 10px;
+        }
+
+        .popout label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.78em;
+            color: var(--muted);
+        }
+
+        .popout input[type="range"] {
+            width: 100%;
+            margin-bottom: 11px;
+            padding: 0;
+            background: transparent;
+            accent-color: var(--accent-2);
+        }
+
+        .range-value {
+            float: right;
+            color: var(--accent-2);
+        }
+
+        .popout .hint {
+            font-size: 0.74em;
+            color: var(--dim);
+            line-height: 1.45;
+            margin-bottom: 11px;
+        }
+
+        .checkbox-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 11px;
+            font-size: 0.78em;
+            color: var(--muted);
+        }
+
+        .checkbox-row input {
+            width: auto;
+            margin: 0;
+            accent-color: var(--accent-2);
+        }
+
+        .checkbox-row label {
+            margin: 0;
+        }
+
+        .layer-row {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 7px 6px;
+            margin-bottom: 2px;
+            border-radius: 5px;
+            font-size: 0.8em;
+            color: var(--muted);
+            cursor: pointer;
+        }
+
+        .layer-row:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text);
+        }
+
+        .layer-row.checked { color: var(--text); }
+
+        .layer-row input {
+            width: auto;
+            margin: 0;
+            accent-color: var(--accent);
+        }
+
+        .sub-controls {
+            margin: 8px 0 0 10px;
+            padding-left: 12px;
+            border-left: 2px solid var(--line);
+        }
+
+        /* ---------------- map ---------------- */
+
+        #workspace {
+            flex: 1;
+            display: flex;
+            min-height: 0;
         }
 
         #map-container {
             flex: 1;
+            min-width: 0;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #0f3460;
+            background: var(--line);
             position: relative;
+        }
+
+        /* ---------------- recipe panel ---------------- */
+        #recipe-panel {
+            width: 290px;
+            flex: none;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            background: var(--panel);
+            border-left: 1px solid var(--line);
+            font-size: 0.85em;
+        }
+
+        #recipe-panel.hidden {
+            display: none;
+        }
+
+        .rp-head {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 12px 6px;
+        }
+
+        .rp-title {
+            font-size: 0.72em;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: var(--accent-2);
+        }
+
+        #recipe-name,
+        #recipe-panel select {
+            flex: 1;
+            min-width: 0;
+            padding: 3px 6px;
+            font: inherit;
+            font-size: 0.9em;
+            color: var(--text);
+            background: var(--strip);
+            border: 1px solid var(--line);
+            border-radius: 4px;
+        }
+
+        .rp-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+            padding: 0 12px 6px;
+        }
+
+        .rp-btn {
+            padding: 4px 8px;
+            font-size: 0.8em;
+            background: var(--panel-2);
+            border: 1px solid var(--line);
+        }
+
+        .rp-btn:hover {
+            background: var(--line);
+        }
+
+        .rp-btn.primary {
+            font-weight: 600;
+            color: #08131f;
+            background: var(--accent-2);
+        }
+
+        .rp-btn.primary.stale {
+            color: #fff;
+            background: var(--accent);
+        }
+
+        .rp-check {
+            font-size: 0.78em;
+            color: var(--muted);
+        }
+
+        #recipe-steps {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            margin: 0;
+            padding: 4px 8px;
+            list-style: none;
+        }
+
+        .rstep {
+            margin-bottom: 5px;
+            background: var(--panel-2);
+            border: 1px solid var(--line);
+            border-radius: 6px;
+        }
+
+        .rstep.off {
+            opacity: 0.5;
+        }
+
+        .rstep-head {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            padding: 5px 6px;
+            cursor: pointer;
+        }
+
+        .rstep-num {
+            width: 1.3em;
+            text-align: right;
+            font-size: 0.75em;
+            color: var(--dim);
+        }
+
+        .rstep-name {
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        .rstep-sum {
+            flex: 1;
+            overflow: hidden;
+            font-size: 0.78em;
+            color: var(--muted);
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        .rstep-head button {
+            padding: 1px 4px;
+            font-size: 0.72em;
+            color: var(--dim);
+        }
+
+        .rstep-head button:hover {
+            color: var(--text);
+            background: var(--line);
+        }
+
+        .rstep-body {
+            padding: 2px 10px 6px 30px;
+        }
+
+        .rstep-body label {
+            display: flex;
+            justify-content: space-between;
+            margin: 4px 0 1px;
+            font-size: 0.76em;
+            color: var(--muted);
+        }
+
+        .rstep-body input[type="range"] {
+            width: 100%;
+            accent-color: var(--accent-2);
+        }
+
+        .rp-hint {
+            padding: 6px 12px 10px;
+            font-size: 0.76em;
+            line-height: 1.45;
+            color: var(--dim);
         }
 
         #map-svg {
@@ -47,140 +584,82 @@
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
         }
 
-        h1 {
-            font-size: 1.4em;
-            margin-bottom: 15px;
-            color: #e94560;
-            border-bottom: 2px solid #e94560;
-            padding-bottom: 10px;
+        #map-canvas-3d {
+            display: none;
+            background: #0b1a2b;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            cursor: grab;
+            touch-action: none;
         }
 
-        h2 {
-            font-size: 1.1em;
-            margin: 15px 0 10px;
-            color: #53a8b6;
-        }
+        #map-canvas-3d.dragging { cursor: grabbing; }
 
-        .control-group {
-            margin-bottom: 15px;
-            padding: 10px;
-            background: rgba(255, 255, 255, 0.05);
+        #mode-indicator {
+            display: none;
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            background: rgba(22, 33, 62, 0.92);
+            padding: 8px 14px;
             border-radius: 8px;
+            font-size: 0.82em;
         }
 
-        label {
-            display: block;
-            margin-bottom: 5px;
-            font-size: 0.85em;
-            color: #aaa;
+        .mode-active { color: #2ecc71; }
+        .mode-inactive { color: var(--dim); }
+
+        #legend {
+            display: none;
+            position: absolute;
+            left: 16px;
+            bottom: 16px;
+            background: rgba(22, 33, 62, 0.92);
+            padding: 10px 12px;
+            border-radius: 8px;
+            font-size: 0.75em;
         }
 
-        input[type="number"], input[type="range"] {
-            width: 100%;
-            padding: 8px;
-            border: 1px solid #0f3460;
-            border-radius: 4px;
-            background: #1a1a2e;
-            color: #eee;
-            margin-bottom: 8px;
-        }
-
-        input[type="range"] {
-            padding: 0;
-        }
-
-        button {
-            width: 100%;
-            padding: 10px;
-            margin-bottom: 8px;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 0.9em;
-            font-weight: bold;
-            transition: all 0.3s ease;
-        }
-
-        .btn-primary {
-            background: #e94560;
-            color: white;
-        }
-
-        .btn-primary:hover {
-            background: #ff6b8a;
-            transform: translateY(-2px);
-        }
-
-        .btn-secondary {
-            background: #53a8b6;
-            color: white;
-        }
-
-        .btn-secondary:hover {
-            background: #7fc8d8;
-            transform: translateY(-2px);
-        }
-
-        .btn-warning {
-            background: #f39c12;
-            color: white;
-        }
-
-        .btn-warning:hover {
-            background: #f5b041;
-            transform: translateY(-2px);
-        }
-
-        .paint-controls {
+        .legend-row {
             display: flex;
-            gap: 5px;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 5px;
         }
 
-        .paint-controls button {
-            flex: 1;
+        .legend-row:last-child { margin-bottom: 0; }
+
+        .legend-label {
+            width: 34px;
+            color: #cfd8e3;
         }
 
-        .paint-controls button.active {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        .legend-bar {
+            display: inline-block;
+            width: 130px;
+            height: 10px;
+            border-radius: 2px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
         }
 
-        .btn-raise {
-            background: #27ae60;
-            color: white;
+        .legend-ends {
+            color: var(--muted);
+            min-width: 86px;
         }
 
-        .btn-raise:hover, .btn-raise.active {
-            background: #2ecc71;
+        #status-bar {
+            flex: none;
+            padding: 9px 16px;
+            background: var(--panel);
+            border-top: 1px solid var(--line);
+            font-size: 0.8em;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
-        .btn-lower {
-            background: #8e44ad;
-            color: white;
-        }
+        /* ---------------- SVG map styles ---------------- */
 
-        .btn-lower:hover, .btn-lower.active {
-            background: #9b59b6;
-        }
-
-        .status-bar {
-            position: fixed;
-            bottom: 0;
-            left: 320px;
-            right: 0;
-            background: rgba(22, 33, 62, 0.95);
-            padding: 10px 20px;
-            font-size: 0.85em;
-            color: #aaa;
-            border-top: 1px solid #0f3460;
-        }
-
-        .range-value {
-            float: right;
-            color: #53a8b6;
-        }
-
-        /* SVG Styles */
         path, line {
             fill: none;
             stroke: black;
@@ -192,16 +671,25 @@
             fill-opacity: 1.0;
         }
 
-        .slope {
-            stroke-width: 1;
-        }
+        .slope { stroke-width: 1; }
+        .river { stroke-width: 2; }
+        .coast { stroke-width: 4; }
 
-        .river {
+        .patch-halo {
+            stroke: none;
+            fill: #fff;
+            fill-opacity: 0.35;
+            fill-rule: evenodd;
+        }
+        .patch-inflow {
+            fill: #2a7fd4;
+            stroke: #fff;
             stroke-width: 2;
         }
-
-        .coast {
-            stroke-width: 4;
+        .patch-outline {
+            stroke: #b03020;
+            stroke-width: 2;
+            stroke-dasharray: 6,4;
         }
 
         .border {
@@ -223,119 +711,527 @@
             stroke-width: 10;
             font-variant: small-caps;
         }
-
-        #mode-indicator {
-            position: absolute;
-            top: 20px;
-            right: 20px;
-            background: rgba(22, 33, 62, 0.9);
-            padding: 10px 20px;
-            border-radius: 8px;
-            font-size: 0.9em;
-        }
-
-        .mode-active {
-            color: #2ecc71;
-        }
-
-        .mode-inactive {
-            color: #95a5a6;
-        }
     </style>
 </head>
 <body>
-    <div id="app-container">
-        <div id="controls-panel">
-            <h1>Fantasy Map Creator</h1>
+    <div id="ribbon">
+        <nav class="ribbon-tabs">
+            <div class="ribbon-brand">Fantasy Map Creator</div>
+            <button data-ribbon="generate" class="active" onclick="setRibbonTab('generate')">Generate</button>
+            <button data-ribbon="terrain" onclick="setRibbonTab('terrain')">Terrain</button>
+            <button data-ribbon="paint" onclick="setRibbonTab('paint')">Paint</button>
+            <button data-ribbon="settle" onclick="setRibbonTab('settle')">Settle</button>
+            <button data-ribbon="view" onclick="setRibbonTab('view')">View</button>
+        </nav>
 
-            <div class="control-group">
-                <h2>Generation</h2>
-                <button class="btn-primary" onclick="generateNewMap()">Generate Volcanic Island</button>
-                <button class="btn-secondary" onclick="regenerateTerrain()">Regenerate Terrain Only</button>
-            </div>
+        <div class="ribbon-body">
 
-            <div class="control-group">
-                <h2>Terrain Parameters</h2>
-                <label>Mesh Points: <span class="range-value" id="npts-val">8192</span></label>
-                <input type="range" id="npts" min="2048" max="16384" step="1024" value="8192" oninput="document.getElementById('npts-val').textContent=this.value">
-
-                <label>Peak Height: <span class="range-value" id="peak-val">1.0</span></label>
-                <input type="range" id="peak-height" min="0.5" max="2.0" step="0.1" value="1.0" oninput="document.getElementById('peak-val').textContent=this.value">
-            </div>
-
-            <div class="control-group">
-                <h2>A) Erosion & Cleanup</h2>
-                <label>Sea Level: <span class="range-value" id="sea-val">0.4</span></label>
-                <input type="range" id="sea-level" min="0.1" max="0.7" step="0.05" value="0.4" oninput="updateSeaLevel()">
-
-                <label>Erosion Iterations: <span class="range-value" id="erosion-val">5</span></label>
-                <input type="range" id="erosion-iters" min="0" max="20" value="5" oninput="document.getElementById('erosion-val').textContent=this.value">
-
-                <label>Erosion Amount: <span class="range-value" id="erosion-amt-val">0.1</span></label>
-                <input type="range" id="erosion-amount" min="0" max="0.3" step="0.01" value="0.1" oninput="document.getElementById('erosion-amt-val').textContent=this.value">
-
-                <button class="btn-warning" onclick="runErosion()">Run Erosion</button>
-
-                <label>Shoreline Cleanup Passes: <span class="range-value" id="cleanup-val">3</span></label>
-                <input type="range" id="cleanup-iters" min="0" max="10" value="3" oninput="document.getElementById('cleanup-val').textContent=this.value">
-
-                <button class="btn-warning" onclick="runShorelineCleanup()">Clean Shoreline</button>
-            </div>
-
-            <div class="control-group">
-                <h2>B) Terrain Painting</h2>
-                <div class="paint-controls">
-                    <button class="btn-raise" id="btn-raise" onclick="setPaintMode('raise')">Raise</button>
-                    <button class="btn-lower" id="btn-lower" onclick="setPaintMode('lower')">Lower</button>
-                    <button class="btn-secondary" id="btn-none" onclick="setPaintMode('none')">Off</button>
+            <!-- ============ Generate ============ -->
+            <div class="ribbon-page active" id="ribbon-generate">
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd single">
+                            <button class="cmd-main toggle active" id="gm-volcanic" onclick="setGenMode('volcanic')">
+                                <span class="cmd-glyph">&#9650;</span><span>Volcanic</span>
+                            </button>
+                        </div>
+                        <div class="cmd single">
+                            <button class="cmd-main toggle" id="gm-fractal" onclick="setGenMode('fractal')">
+                                <span class="cmd-glyph">&#10040;</span><span>Fractal</span>
+                            </button>
+                        </div>
+                        <div class="cmd single">
+                            <button class="cmd-main toggle" id="gm-patch" onclick="setGenMode('patch')">
+                                <span class="cmd-glyph">&#11041;</span><span>Plangen<br>Patch</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Generator</div>
                 </div>
-                <label>Brush Size: <span class="range-value" id="brush-val">0.05</span></label>
-                <input type="range" id="brush-size" min="0.02" max="0.15" step="0.01" value="0.05" oninput="document.getElementById('brush-val').textContent=this.value">
 
-                <label>Brush Strength: <span class="range-value" id="strength-val">5.0</span></label>
-                <input type="range" id="brush-strength" min="0.05" max="1.0" step="0.05" value="0.5" oninput="document.getElementById('strength-val').textContent=this.value">
-            </div>
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd wide">
+                            <button class="cmd-main" onclick="generateNewMap()">
+                                <span class="cmd-glyph">&#10022;</span><span>Generate<br>Map</span>
+                            </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-mesh')">Settings &#9662;</button>
+                        </div>
+                        <div class="cmd single wide">
+                            <button class="cmd-main" onclick="regenerateTerrain()">
+                                <span class="cmd-glyph">&#8635;</span><span>Reroll<br>Terrain</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Build</div>
+                </div>
 
-            <div class="control-group">
-                <h2>C) Cities & Regions</h2>
-                <label>Number of Cities: <span class="range-value" id="cities-val">12</span></label>
-                <input type="range" id="ncities" min="3" max="30" value="12" oninput="document.getElementById('cities-val').textContent=this.value">
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd wide" id="cmd-fractal">
+                            <button class="cmd-main" onclick="openPopout(event, 'pop-fractal')">
+                                <span class="cmd-glyph">&#10040;</span><span>Branching</span>
+                            </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-fractal')">Settings &#9662;</button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Fractal</div>
+                </div>
 
-                <label>Number of Territories: <span class="range-value" id="terrs-val">4</span></label>
-                <input type="range" id="nterrs" min="2" max="10" value="4" oninput="document.getElementById('terrs-val').textContent=this.value">
-
-                <button class="btn-secondary" onclick="previewCities()">Preview Cities</button>
-                <button class="btn-secondary" onclick="previewTerritories()">Preview Territories</button>
-                <button class="btn-primary" onclick="drawFullMap()">Draw Complete Map</button>
-            </div>
-
-            <div class="control-group">
-                <h2>View Options</h2>
-                <button class="btn-secondary" onclick="showHeightmap()">Show Heightmap</button>
-                <button class="btn-secondary" onclick="showTerrain()">Show Terrain</button>
-                <button class="btn-secondary" onclick="showCityValue()">Show City Value</button>
-
-                <div id="cityvalue-controls" style="display: none; margin-top: 10px;">
-                    <label>Number of Cities: <span class="range-value" id="cityvalue-n-val">1</span></label>
-                    <input type="range" id="cityvalue-n" min="0" max="30" value="1" oninput="updateCityValueView()">
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd wide" id="cmd-patch">
+                            <button class="cmd-main" onclick="document.getElementById('patch-file').click()">
+                                <span class="cmd-glyph">&#11041;</span><span>Load<br>Patch</span>
+                            </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-patch')">Settings &#9662;</button>
+                        </div>
+                        <input type="file" id="patch-file" accept=".json,application/json" style="display:none" onchange="loadPatchFile(this)">
+                    </div>
+                    <div class="rgroup-label">Plangen</div>
                 </div>
             </div>
 
-            <div class="control-group">
-                <h2>Export</h2>
-                <button class="btn-primary" onclick="downloadSVG()">Download SVG</button>
+            <!-- ============ Terrain ============ -->
+            <div class="ribbon-page" id="ribbon-terrain">
+                <div class="rgroup">
+                    <div class="rgroup-items rstack">
+                        <div class="rfield">
+                            <span class="rfield-name">Water line</span>
+                            <input type="range" id="sea-level" min="0.05" max="0.95" step="0.01" value="0.4" oninput="updateSeaLevel()">
+                            <span class="rfield-val" id="sea-val">0.4</span>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Sea Level</div>
+                </div>
+
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd wide">
+                            <button class="cmd-main" onclick="runErosion()">
+                                <span class="cmd-glyph">&#9698;</span><span>Erode</span>
+                            </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-erosion')">Settings &#9662;</button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Erosion</div>
+                </div>
+
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd wide">
+                            <button class="cmd-main" onclick="runSmoothing()">
+                                <span class="cmd-glyph">&#9696;</span><span>Smooth</span>
+                            </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-smooth')">Settings &#9662;</button>
+                        </div>
+                        <div class="cmd wide">
+                            <button class="cmd-main" onclick="runShorelineCleanup()">
+                                <span class="cmd-glyph">&#8978;</span><span>Clean<br>Coast</span>
+                            </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-coast')">Settings &#9662;</button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Refine</div>
+                </div>
+
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd single">
+                            <button class="cmd-main toggle" id="btn-recipe" onclick="toggleRecipePanel()">
+                                <span class="cmd-glyph">&#9776;</span><span>Recipe</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Recipe</div>
+                </div>
+            </div>
+
+            <!-- ============ Paint ============ -->
+            <div class="ribbon-page" id="ribbon-paint">
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd single">
+                            <button class="cmd-main toggle" id="btn-raise" onclick="setPaintMode('raise')">
+                                <span class="cmd-glyph">&#9650;</span><span>Raise</span>
+                            </button>
+                        </div>
+                        <div class="cmd single">
+                            <button class="cmd-main toggle" id="btn-lower" onclick="setPaintMode('lower')">
+                                <span class="cmd-glyph">&#9660;</span><span>Lower</span>
+                            </button>
+                        </div>
+                        <div class="cmd single">
+                            <button class="cmd-main toggle active" id="btn-none" onclick="setPaintMode('none')">
+                                <span class="cmd-glyph">&#8856;</span><span>Off</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Brush Mode</div>
+                </div>
+
+                <div class="rgroup">
+                    <div class="rgroup-items rstack">
+                        <div class="rfield">
+                            <span class="rfield-name">Size</span>
+                            <input type="range" id="brush-size" min="0.02" max="0.15" step="0.01" value="0.05" oninput="document.getElementById('brush-val').textContent=this.value">
+                            <span class="rfield-val" id="brush-val">0.05</span>
+                        </div>
+                        <div class="rfield">
+                            <span class="rfield-name">Strength</span>
+                            <input type="range" id="brush-strength" min="0.05" max="1.0" step="0.05" value="0.5" oninput="document.getElementById('strength-val').textContent=this.value">
+                            <span class="rfield-val" id="strength-val">0.5</span>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Brush</div>
+                </div>
+
+                <div class="rgroup">
+                    <div class="rgroup-items rstack">
+                        <div class="rfield" style="max-width: 190px; white-space: normal; line-height: 1.5;">
+                            Pick a mode, then drag on the 2D map. Leaving this tab turns the brush off.
+                        </div>
+                    </div>
+                    <div class="rgroup-label">How</div>
+                </div>
+            </div>
+
+            <!-- ============ Settle ============ -->
+            <div class="ribbon-page" id="ribbon-settle">
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd wide">
+                            <button class="cmd-main" onclick="placeCitiesNow()">
+                                <span class="cmd-glyph">&#9673;</span><span>Place<br>Cities</span>
+                            </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-cities')">Settings &#9662;</button>
+                        </div>
+                        <div class="cmd single wide">
+                            <button class="cmd-main" onclick="clearCities()">
+                                <span class="cmd-glyph">&#8856;</span><span>Clear<br>Cities</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Settlements</div>
+                </div>
+
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd wide">
+                            <button class="cmd-main" onclick="openPopout(event, 'pop-weights')">
+                                <span class="cmd-glyph">&#9672;</span><span>Site<br>Scoring</span>
+                            </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-weights')">Weights &#9662;</button>
+                        </div>
+                        <div class="cmd single wide">
+                            <button class="cmd-main" onclick="applyPreset('value')">
+                                <span class="cmd-glyph">&#9678;</span><span>Show Site<br>Value</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Scoring</div>
+                </div>
+            </div>
+
+            <!-- ============ View ============ -->
+            <div class="ribbon-page" id="ribbon-view">
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd single">
+                            <button class="cmd-main toggle active" id="vm-2d" onclick="setViewMode('2d')">
+                                <span class="cmd-glyph">&#9638;</span><span>2D Map</span>
+                            </button>
+                        </div>
+                        <div class="cmd single">
+                            <button class="cmd-main toggle" id="vm-3d" onclick="setViewMode('3d')">
+                                <span class="cmd-glyph">&#9648;</span><span>3D Mesh</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">View Mode</div>
+                </div>
+
+                <div class="rgroup only-2d">
+                    <div class="rgroup-items">
+                        <div class="cmd wide" id="cmd-baselayer">
+                            <button class="cmd-main" onclick="openPopout(event, 'pop-baselayer')">
+                                <span class="cmd-glyph">&#9703;</span><span id="baselayer-label">Elevation</span>
+                            </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-baselayer')">Change &#9662;</button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Base Layer</div>
+                </div>
+
+                <div class="rgroup">
+                    <div class="rgroup-items rcols">
+                        <div class="rstack">
+                            <label class="rcheck only-2d checked"><input type="checkbox" id="layer-coast" checked onchange="setLayer('coast', this.checked)"> Coastline</label>
+                            <label class="rcheck"><input type="checkbox" id="layer-rivers" onchange="setLayer('rivers', this.checked)"> Rivers</label>
+                            <label class="rcheck only-2d"><input type="checkbox" id="layer-slopes" onchange="setLayer('slopes', this.checked)"> Hachures</label>
+                        </div>
+                        <div class="rstack">
+                            <label class="rcheck only-2d"><input type="checkbox" id="layer-borders" onchange="setLayer('borders', this.checked)"> Borders</label>
+                            <label class="rcheck only-2d"><input type="checkbox" id="layer-cities" onchange="setLayer('cities', this.checked)"> Cities</label>
+                            <label class="rcheck only-2d"><input type="checkbox" id="layer-labels" onchange="setLayer('labels', this.checked)"> Labels</label>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Overlays</div>
+                </div>
+
+                <div class="rgroup only-2d">
+                    <div class="rgroup-items rcols">
+                        <div class="rstack">
+                            <button class="rbtn" onclick="applyPreset('elevation')">Elevation</button>
+                            <button class="rbtn" onclick="applyPreset('terrain')">Terrain</button>
+                        </div>
+                        <div class="rstack">
+                            <button class="rbtn" onclick="applyPreset('full')">Full Map</button>
+                            <button class="rbtn" onclick="applyPreset('value')">Site Value</button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">Presets</div>
+                </div>
+
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd wide">
+                            <button class="cmd-main" onclick="setViewMode('3d')">
+                                <span class="cmd-glyph">&#9649;</span><span>3D<br>Display</span>
+                            </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-3d')">Settings &#9662;</button>
+                        </div>
+                        <div class="cmd single wide">
+                            <button class="cmd-main" onclick="reset3DView()">
+                                <span class="cmd-glyph">&#8634;</span><span>Reset<br>Camera</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">3D</div>
+                </div>
+
+                <div class="rgroup">
+                    <div class="rgroup-items">
+                        <div class="cmd single">
+                            <button class="cmd-main" onclick="exportMap()">
+                                <span class="cmd-glyph">&#8681;</span><span>Export</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="rgroup-label">File</div>
+                </div>
             </div>
         </div>
 
-        <div id="map-container">
-            <svg id="map-svg"></svg>
-            <div id="mode-indicator">
-                Paint Mode: <span id="paint-mode-text" class="mode-inactive">Off</span>
+        <!-- ============ popouts ============ -->
+        <div class="popout" id="pop-mesh">
+            <div class="popout-title">Mesh &amp; Relief</div>
+            <div class="hint" id="gen-hint">A central cone with scattered peaks, relaxed into an island.</div>
+
+            <label>Mesh Points: <span class="range-value" id="npts-val">8192</span></label>
+            <input type="range" id="npts" min="2048" max="32768" step="1024" value="8192" oninput="document.getElementById('npts-val').textContent=this.value">
+
+            <label>Peak Height: <span class="range-value" id="peak-val">1.0</span></label>
+            <input type="range" id="peak-height" min="0.5" max="2.0" step="0.1" value="1.0" oninput="document.getElementById('peak-val').textContent=this.value">
+        </div>
+
+        <div class="popout" id="pop-fractal">
+            <div class="popout-title">Branching Fractal</div>
+            <div class="hint">Ridges grown outward from seed points, each generation shorter, thinner and lower than its parent.</div>
+
+            <label>Seed Points: <span class="range-value" id="fseeds-val">3</span></label>
+            <input type="range" id="fractal-seeds" min="1" max="10" value="3" oninput="document.getElementById('fseeds-val').textContent=this.value">
+
+            <label>Branch Generations: <span class="range-value" id="fdepth-val">5</span></label>
+            <input type="range" id="fractal-depth" min="1" max="7" value="5" oninput="document.getElementById('fdepth-val').textContent=this.value">
+
+            <label>Branch Spread: <span class="range-value" id="fspread-val">38</span></label>
+            <input type="range" id="fractal-spread" min="10" max="80" step="2" value="38" oninput="document.getElementById('fspread-val').textContent=this.value">
+
+            <label>Ridge Width: <span class="range-value" id="fwidth-val">0.03</span></label>
+            <input type="range" id="fractal-width" min="0.01" max="0.08" step="0.005" value="0.03" oninput="document.getElementById('fwidth-val').textContent=this.value">
+
+            <label>Wander: <span class="range-value" id="fwander-val">0.35</span></label>
+            <input type="range" id="fractal-wander" min="0" max="1" step="0.05" value="0.35" oninput="document.getElementById('fwander-val').textContent=this.value">
+
+            <label>Island Falloff: <span class="range-value" id="ffall-val">0.6</span></label>
+            <input type="range" id="fractal-falloff" min="0" max="1.5" step="0.1" value="0.6" oninput="document.getElementById('ffall-val').textContent=this.value">
+        </div>
+
+        <div class="popout" id="pop-patch">
+            <div class="popout-title">Plangen Patch</div>
+            <div class="hint">Tiles exported from plangen ("Export Patch"), refined by deterministic midpoint displacement keyed on tile and corner ids, so neighbouring tiles always agree along their shared borders.</div>
+            <div class="hint" id="patch-info">No patch loaded.</div>
+
+            <label>Detail Levels: <span class="range-value" id="plevels-val">6</span></label>
+            <input type="range" id="patch-levels" min="2" max="10" value="6" oninput="document.getElementById('plevels-val').textContent=this.value">
+
+            <label>Roughness: <span class="range-value" id="prough-val">0.25</span></label>
+            <input type="range" id="patch-roughness" min="0" max="0.8" step="0.05" value="0.25" oninput="document.getElementById('prough-val').textContent=parseFloat(this.value).toFixed(2)">
+
+            <label>Persistence: <span class="range-value" id="ppers-val">0.55</span></label>
+            <input type="range" id="patch-persistence" min="0.3" max="0.8" step="0.05" value="0.55" oninput="document.getElementById('ppers-val').textContent=parseFloat(this.value).toFixed(2)">
+
+            <label><input type="checkbox" id="patch-inflow" checked onchange="togglePatchInflow()"> River inflow from plangen</label>
+            <div class="hint">Water plangen routes in from upstream tiles off the map enters at the blue dots, so rivers arrive already full-sized.</div>
+        </div>
+
+        <div class="popout" id="pop-erosion">
+            <div class="popout-title">Erosion &amp; Deposition</div>
+            <div class="hint">Cuts the over-steep reaches of each drainage basin and lays the sediment back down where the profile runs flat. Steep mouths flush their load offshore and stay open as fjords; nothing below the waterline erodes.</div>
+
+            <label>Passes: <span class="range-value" id="erosion-val">5</span></label>
+            <input type="range" id="erosion-iters" min="1" max="20" value="5" oninput="document.getElementById('erosion-val').textContent=this.value">
+
+            <label>Strength: <span class="range-value" id="erosion-strength-val">0.30</span></label>
+            <input type="range" id="erosion-strength" min="0.05" max="1" step="0.05" value="0.3" oninput="document.getElementById('erosion-strength-val').textContent=parseFloat(this.value).toFixed(2)">
+
+            <label>Profile Concavity: <span class="range-value" id="erosion-concavity-val">0.50</span></label>
+            <input type="range" id="erosion-concavity" min="0.2" max="0.9" step="0.05" value="0.5" oninput="document.getElementById('erosion-concavity-val').textContent=parseFloat(this.value).toFixed(2)">
+
+            <label>Target Steepness: <span class="range-value" id="erosion-steepness-val">1.0</span></label>
+            <input type="range" id="erosion-steepness" min="0.3" max="2" step="0.1" value="1" oninput="document.getElementById('erosion-steepness-val').textContent=parseFloat(this.value).toFixed(1)">
+
+            <label>Deposition: <span class="range-value" id="erosion-deposition-val">0.70</span></label>
+            <input type="range" id="erosion-deposition" min="0" max="1" step="0.05" value="0.7" oninput="document.getElementById('erosion-deposition-val').textContent=parseFloat(this.value).toFixed(2)">
+        </div>
+
+        <div class="popout" id="pop-smooth">
+            <div class="popout-title">Smoothing</div>
+            <label>Passes: <span class="range-value" id="smooth-val">2</span></label>
+            <input type="range" id="smooth-iters" min="1" max="10" value="2" oninput="document.getElementById('smooth-val').textContent=this.value">
+
+            <label>Strength: <span class="range-value" id="smooth-strength-val">0.5</span></label>
+            <input type="range" id="smooth-strength" min="0.05" max="1.0" step="0.05" value="0.5" oninput="document.getElementById('smooth-strength-val').textContent=this.value">
+
+            <div class="checkbox-row">
+                <input type="checkbox" id="smooth-land-only" checked>
+                <label for="smooth-land-only">Land only (keep coastline)</label>
+            </div>
+        </div>
+
+        <div class="popout" id="pop-coast">
+            <div class="popout-title">Shoreline Cleanup</div>
+            <label>Passes: <span class="range-value" id="cleanup-val">3</span></label>
+            <input type="range" id="cleanup-iters" min="0" max="10" value="3" oninput="document.getElementById('cleanup-val').textContent=this.value">
+        </div>
+
+        <div class="popout" id="pop-cities">
+            <div class="popout-title">Settlements</div>
+            <label>Cities: <span class="range-value" id="cities-val">12</span></label>
+            <input type="range" id="ncities" min="3" max="30" value="12" oninput="document.getElementById('cities-val').textContent=this.value">
+
+            <label>Territories: <span class="range-value" id="terrs-val">4</span></label>
+            <input type="range" id="nterrs" min="2" max="10" value="4" oninput="onTerritoryCountChange()">
+        </div>
+
+        <div class="popout" id="pop-weights">
+            <div class="popout-title">Site Scoring</div>
+            <div class="hint">What makes a good city site. Switch the base layer to Site Value to see the score itself.</div>
+
+            <label>Rivers &amp; Confluences: <span class="range-value" id="w-river-val">1.0</span></label>
+            <input type="range" id="w-river" min="0" max="2" step="0.1" value="1.0" oninput="onSiteWeightChange('w-river')">
+
+            <label>Harbours &amp; Coast: <span class="range-value" id="w-coast-val">0.8</span></label>
+            <input type="range" id="w-coast" min="0" max="2" step="0.1" value="0.8" oninput="onSiteWeightChange('w-coast')">
+
+            <label>Workable Terrain: <span class="range-value" id="w-terrain-val">0.5</span></label>
+            <input type="range" id="w-terrain" min="0" max="2" step="0.1" value="0.5" oninput="onSiteWeightChange('w-terrain')">
+
+            <label>Landmass &amp; Hinterland: <span class="range-value" id="w-mass-val">0.9</span></label>
+            <input type="range" id="w-mass" min="0" max="2" step="0.1" value="0.9" oninput="onSiteWeightChange('w-mass')">
+
+            <label>City Spacing: <span class="range-value" id="w-spacing-val">1.5</span></label>
+            <input type="range" id="w-spacing" min="0" max="3" step="0.1" value="1.5" oninput="onSiteWeightChange('w-spacing')">
+        </div>
+
+        <div class="popout" id="pop-baselayer">
+            <div class="popout-title">Base Layer</div>
+            <label class="layer-row checked"><input type="radio" name="baselayer" checked onchange="setBaseLayer('elevation')"> Elevation</label>
+            <label class="layer-row"><input type="radio" name="baselayer" onchange="setBaseLayer('terrain')"> Land &amp; Sea</label>
+            <label class="layer-row"><input type="radio" name="baselayer" onchange="setBaseLayer('territories')"> Territories</label>
+            <label class="layer-row"><input type="radio" name="baselayer" onchange="setBaseLayer('value')"> Site Value</label>
+
+            <div class="sub-controls" id="value-controls" style="display: none;">
+                <label>Cities Placed: <span class="range-value" id="cityvalue-n-val">1</span></label>
+                <input type="range" id="cityvalue-n" min="0" max="30" value="1" oninput="onValueCountChange()">
+            </div>
+        </div>
+
+        <div class="popout" id="pop-3d">
+            <div class="popout-title">3D Display</div>
+            <div class="hint">Drag to orbit &middot; shift-drag to pan &middot; scroll to zoom</div>
+
+            <label>Vertical Scale: <span class="range-value" id="vscale-val">0.45</span></label>
+            <input type="range" id="vscale" min="0.05" max="1.5" step="0.05" value="0.45" oninput="document.getElementById('vscale-val').textContent=this.value; request3D()">
+
+            <label>Sun Direction: <span class="range-value" id="sun-val">315</span></label>
+            <input type="range" id="sun-azimuth" min="0" max="350" step="10" value="315" oninput="document.getElementById('sun-val').textContent=this.value; request3D()">
+
+            <div class="checkbox-row">
+                <input type="checkbox" id="flood-sea" checked onchange="request3D()">
+                <label for="flood-sea">Flat sea surface</label>
+            </div>
+            <div class="checkbox-row">
+                <input type="checkbox" id="show-wire-3d" onchange="request3D()">
+                <label for="show-wire-3d">Wireframe</label>
             </div>
         </div>
     </div>
 
-    <div class="status-bar" id="status-bar">Ready - Click "Generate Volcanic Island" to begin</div>
+    <div id="workspace">
+        <main id="map-container">
+            <svg id="map-svg"></svg>
+            <canvas id="map-canvas-3d"></canvas>
+
+            <div id="mode-indicator">Brush: <span id="paint-mode-text" class="mode-inactive">Off</span></div>
+
+            <div id="legend">
+                <div class="legend-row">
+                    <span class="legend-label">Land</span>
+                    <span class="legend-bar" id="legend-land"></span>
+                    <span class="legend-ends" id="legend-land-ends"></span>
+                </div>
+                <div class="legend-row">
+                    <span class="legend-label">Sea</span>
+                    <span class="legend-bar" id="legend-sea"></span>
+                    <span class="legend-ends" id="legend-sea-ends"></span>
+                </div>
+            </div>
+        </main>
+
+        <aside id="recipe-panel">
+            <div class="rp-head">
+                <span class="rp-title">Recipe</span>
+                <input id="recipe-name" type="text" value="Untitled" spellcheck="false" oninput="renameRecipe(this.value)">
+            </div>
+            <div class="rp-row">
+                <button class="rp-btn primary" id="recipe-run" onclick="runRecipe()" title="Replay every step on the map as generated">&#9654; Run</button>
+                <button class="rp-btn" onclick="clearRecipe()" title="Remove all steps and return to the map as generated">Clear</button>
+                <label class="rp-check" title="Run this recipe on every newly generated map"><input type="checkbox" id="recipe-auto" checked onchange="saveRecipePrefs()"> Apply to new maps</label>
+            </div>
+            <div class="rp-row">
+                <select id="recipe-library" onchange="loadRecipeFromLibrary(this.value)"></select>
+                <button class="rp-btn" onclick="saveRecipeToLibrary()" title="Save under the name above">Save</button>
+                <button class="rp-btn" onclick="deleteRecipeFromLibrary()" title="Delete the selected saved recipe">&#10005;</button>
+            </div>
+            <div class="rp-row">
+                <button class="rp-btn" onclick="exportRecipe()">Export</button>
+                <button class="rp-btn" onclick="document.getElementById('recipe-file').click()">Import</button>
+                <input type="file" id="recipe-file" accept=".json,application/json" style="display:none" onchange="importRecipeFile(this)">
+            </div>
+            <ol id="recipe-steps"></ol>
+            <div class="rp-row">
+                <button class="rp-btn" onclick="addRecipeStep('erode')">+ Erode</button>
+                <button class="rp-btn" onclick="addRecipeStep('smooth')">+ Smooth</button>
+                <button class="rp-btn" onclick="addRecipeStep('coast')">+ Coast</button>
+                <button class="rp-btn" onclick="addRecipeStep('sea')">+ Water line</button>
+            </div>
+            <div class="rp-hint" id="recipe-hint">Terrain buttons, the water-line slider and the brush add steps here as you use them. Click a step to retune it, untick it to skip it, then Run to replay the whole recipe on the map as generated.</div>
+        </aside>
+    </div>
+
+    <div id="status-bar">Ready - pick a generator and press Generate Map</div>
 
     <script>
     // ============================================
@@ -714,6 +1610,148 @@
         return newvals;
     }
 
+    // ============================================
+    // BRANCHING FRACTAL TERRAIN
+    // ============================================
+    // Grow a dendritic skeleton out of each seed point: a branch steps forward
+    // with a little wander, forks now and then, and every generation is shorter,
+    // thinner and lower than its parent. The heightfield is the falloff around
+    // that skeleton, which gives ridge systems with tributary valleys between
+    // them rather than the smooth blobs a cone or a sum of gaussians produces.
+    function branchNetwork(extent, opts) {
+        var segs = [];
+
+        function grow(x, y, angle, length, amp, depth) {
+            if (depth > opts.depth || amp < 0.03 || segs.length > 25000) return;
+
+            var steps = 3 + Math.floor(Math.random() * 3);
+            var radius = opts.width * Math.pow(opts.taper, depth);
+
+            for (var s = 0; s < steps; s++) {
+                angle += rnorm() * opts.wander;
+                var nx = x + Math.cos(angle) * length;
+                var ny = y + Math.sin(angle) * length;
+                segs.push({ x1: x, y1: y, x2: nx, y2: ny, amp: amp, r: radius });
+                x = nx;
+                y = ny;
+                amp *= opts.decay;
+
+                if (Math.random() < opts.split) {
+                    var side = Math.random() < 0.5 ? 1 : -1;
+                    grow(x, y, angle + side * opts.spread * (0.7 + 0.6 * Math.random()),
+                         length * opts.shrink, amp * opts.childAmp, depth + 1);
+                }
+            }
+
+            if (depth < opts.depth) {
+                grow(x, y, angle + opts.spread * (0.7 + 0.6 * Math.random()),
+                     length * opts.shrink, amp * opts.childAmp, depth + 1);
+                grow(x, y, angle - opts.spread * (0.7 + 0.6 * Math.random()),
+                     length * opts.shrink, amp * opts.childAmp, depth + 1);
+            }
+        }
+
+        for (var i = 0; i < opts.seeds; i++) {
+            var a = Math.random() * 2 * Math.PI;
+            var rad = 0.22 * Math.sqrt(Math.random());
+            var sx = Math.cos(a) * rad * extent.width;
+            var sy = Math.sin(a) * rad * extent.height;
+            var trunks = 2 + Math.floor(Math.random() * 2);
+            for (var t = 0; t < trunks; t++) {
+                grow(sx, sy, Math.random() * 2 * Math.PI, opts.length, 1, 0);
+            }
+        }
+
+        return segs;
+    }
+
+    function segDistance(p, seg) {
+        var vx = seg.x2 - seg.x1, vy = seg.y2 - seg.y1;
+        var wx = p[0] - seg.x1, wy = p[1] - seg.y1;
+        var len2 = vx * vx + vy * vy;
+        var t = len2 > 0 ? (wx * vx + wy * vy) / len2 : 0;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        var dx = wx - t * vx, dy = wy - t * vy;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    // Vertices bucketed by grid cell, so each branch only has to look at the
+    // mesh near it instead of all of it.
+    function vertexGrid(mesh, cell) {
+        if (mesh.vgrid && mesh.vgrid.cell === cell) return mesh.vgrid;
+        var bins = {};
+        for (var i = 0; i < mesh.vxs.length; i++) {
+            var k = Math.floor(mesh.vxs[i][0] / cell) + ',' + Math.floor(mesh.vxs[i][1] / cell);
+            if (bins[k] === undefined) bins[k] = [];
+            bins[k].push(i);
+        }
+        mesh.vgrid = { cell: cell, bins: bins };
+        return mesh.vgrid;
+    }
+
+    function fractalParams() {
+        function val(id, dflt) {
+            var el = document.getElementById(id);
+            var v = el ? parseFloat(el.value) : NaN;
+            return isNaN(v) ? dflt : v;
+        }
+        return {
+            seeds: Math.round(val('fractal-seeds', 3)),
+            depth: Math.round(val('fractal-depth', 5)),
+            spread: val('fractal-spread', 38) * Math.PI / 180,
+            width: val('fractal-width', 0.03),
+            wander: val('fractal-wander', 0.35),
+            falloff: val('fractal-falloff', 0.6),
+            length: 0.055,
+            shrink: 0.72,
+            taper: 0.72,
+            decay: 0.93,
+            childAmp: 0.78,
+            split: 0.18
+        };
+    }
+
+    function fractalTerrain(mesh, peakHeight) {
+        var opts = fractalParams();
+        var segs = branchNetwork(mesh.extent, opts);
+        var cell = 0.05;
+        var grid = vertexGrid(mesh, cell);
+        var field = zero(mesh);
+
+        for (var s = 0; s < segs.length; s++) {
+            var seg = segs[s];
+            var reach = seg.r * 2.5;
+            var cx0 = Math.floor((Math.min(seg.x1, seg.x2) - reach) / cell);
+            var cx1 = Math.floor((Math.max(seg.x1, seg.x2) + reach) / cell);
+            var cy0 = Math.floor((Math.min(seg.y1, seg.y2) - reach) / cell);
+            var cy1 = Math.floor((Math.max(seg.y1, seg.y2) + reach) / cell);
+            for (var cx = cx0; cx <= cx1; cx++) {
+                for (var cy = cy0; cy <= cy1; cy++) {
+                    var bin = grid.bins[cx + ',' + cy];
+                    if (bin === undefined) continue;
+                    for (var b = 0; b < bin.length; b++) {
+                        var i = bin[b];
+                        var d = segDistance(mesh.vxs[i], seg);
+                        if (d > reach) continue;
+                        field[i] += seg.amp * Math.exp(-(d * d) / (seg.r * seg.r));
+                    }
+                }
+            }
+        }
+
+        // A little noise roughens the coastline, and the radial falloff keeps
+        // the land from running off the edge of the map.
+        var noise = mountains(mesh, 40, 0.025);
+        for (var i = 0; i < field.length; i++) {
+            var p = mesh.vxs[i];
+            var r = Math.sqrt(p[0] * p[0] + p[1] * p[1]);
+            field[i] = peakHeight * (field[i] + 0.15 * noise[i]) - opts.falloff * 4 * r * r;
+        }
+
+        field.segmentCount = segs.length;
+        return field;
+    }
+
     function relax(h) {
         var newh = zero(h.mesh);
         for (var i = 0; i < h.length; i++) {
@@ -755,7 +1793,10 @@
         var infinity = 999999;
         var newh = zero(h.mesh);
         for (var i = 0; i < h.length; i++) {
-            if (isnearedge(h.mesh, i)) {
+            // the sea is the base level everything drains to, so it is held
+            // fixed: filling it would flatten the sea bed into a ramp and drown
+            // the deep inlets the land is supposed to keep
+            if (isnearedge(h.mesh, i) || h[i] <= 0) {
                 newh[i] = h[i];
             } else {
                 newh[i] = infinity;
@@ -790,6 +1831,22 @@
         for (var i = 0; i < h.length; i++) {
             idxs[i] = i;
             flux[i] = 1/h.length;
+        }
+        // Water arriving from beyond the map (plangen patch mode) joins at the
+        // lowest land vertex near its entry point.
+        var inflow = h.mesh.inflow;
+        if (inflow) {
+            for (var e = 0; e < inflow.length; e++) {
+                var best = -1, bestLand = false;
+                for (var c = 0; c < inflow[e].cands.length; c++) {
+                    var v = inflow[e].cands[c], land = h[v] > 0;
+                    if (best < 0 || (land && !bestLand) || (land === bestLand && h[v] < h[best])) {
+                        best = v;
+                        bestLand = land;
+                    }
+                }
+                flux[best] += inflow[e].flux;
+            }
         }
         idxs.sort(function (a, b) { return h[b] - h[a]; });
         for (var i = 0; i < h.length; i++) {
@@ -826,38 +1883,208 @@
         return slope;
     }
 
-    function erosionRate(h) {
+    // ============================================
+    // EROSION AND DEPOSITION
+    // ============================================
+    // A graded river has a concave long profile: steep in the headwaters,
+    // nearly flat by the time it reaches the sea, and the slope it settles at
+    // for a given drainage area A goes as S = K * A^-concavity. This pass
+    // measures the terrain against that profile and moves material instead of
+    // just removing it: reaches that are steeper than the profile are cut, the
+    // sediment is carried downstream, and it drops out wherever the ground is
+    // flatter than the profile - valley floors, coastal plains, and the sea bed
+    // at a river mouth. Nothing below the waterline is ever eroded.
+    //
+    // K is calibrated from the terrain itself (the median of S * A^concavity
+    // over the land), so "steepness 1.0" keeps the relief the map already has
+    // and only redistributes it; below 1 wears the land down, above 1 sharpens it.
+    function erosionParams() {
+        function val(id, dflt) {
+            var el = document.getElementById(id);
+            var v = el ? parseFloat(el.value) : NaN;
+            return isNaN(v) ? dflt : v;
+        }
+        return {
+            strength: val('erosion-strength', 0.3),
+            concavity: val('erosion-concavity', 0.5),
+            steepness: val('erosion-steepness', 1.0),
+            deposition: val('erosion-deposition', 0.7)
+        };
+    }
+
+    function gradedProfile(h, flux, dh, concavity) {
+        var slopes = [], graded = [];
+        for (var i = 0; i < h.length; i++) {
+            if (h[i] <= 0) continue;
+            var d = dh[i];
+            if (d < 0) continue;
+            var dist = distance(h.mesh, i, d);
+            if (!(dist > 0)) continue;
+            var base = h[d] > 0 ? h[d] : 0;
+            var s = (h[i] - base) / dist;
+            if (s <= 0) continue;
+            slopes.push(s);
+            graded.push(s * Math.pow(flux[i], concavity));
+        }
+        slopes.sort(d3.ascending);
+        graded.sort(d3.ascending);
+        return {
+            K: d3.quantile(graded, 0.5) || 1e-6,
+            slopeRef: d3.quantile(slopes, 0.5) || 1e-6
+        };
+    }
+
+    function erosionPass(h, opts) {
+        var n = h.length;
+        var mesh = h.mesh;
         var flux = getFlux(h);
-        var slope = getSlope(h);
-        var newh = zero(h.mesh);
-        for (var i = 0; i < h.length; i++) {
-            var river = Math.sqrt(flux[i]) * slope[i];
-            var creep = slope[i] * slope[i];
-            var total = 1000 * river + creep;
-            total = total > 200 ? 200 : total;
-            newh[i] = total;
+        var dh = downhill(h);
+        var profile = gradedProfile(h, flux, dh, opts.concavity);
+        var K = profile.K * opts.steepness;
+        var slopeRef = profile.slopeRef;
+
+        // rivers rework their beds far faster than hillslopes creep
+        var flows = [];
+        for (var i = 0; i < n; i++) if (h[i] > 0) flows.push(flux[i]);
+        flows.sort(d3.ascending);
+        var fluxRef = d3.quantile(flows, 0.95) || 1e-9;
+
+        // The lowest ground that feeds each vertex. A deposit may fill up to
+        // that level and no further: sediment spreads along the valley floor
+        // rather than piling into a mound taller than the slope it came off.
+        var upMin = new Float64Array(n);
+        for (var i = 0; i < n; i++) upMin[i] = Infinity;
+        for (var i = 0; i < n; i++) {
+            var d = dh[i];
+            if (d >= 0 && h[i] < upMin[d]) upMin[d] = h[i];
         }
-        return newh;
+
+        // work downhill, so sediment picked up above is in hand by the time we
+        // reach the ground it should settle on
+        var order = [];
+        for (var i = 0; i < n; i++) order.push(i);
+        order.sort(function (a, b) { return h[b] - h[a]; });
+
+        var newh = zero(mesh);
+        for (var i = 0; i < n; i++) newh[i] = h[i];
+        var sed = new Float64Array(n);
+        var vigour = new Float64Array(n);  // 0 settles at the mouth, 1 is flushed offshore
+
+        var eroded = 0, deposited = 0;
+
+        for (var k = 0; k < n; k++) {
+            var i = order[k];
+            var d = dh[i];
+            var load = sed[i];
+
+            // The outermost ring of the mesh is the edge of the world. Anything
+            // still in transit washes off it; dumping it here is what grew
+            // spires along the border.
+            if (isedge(mesh, i)) continue;
+
+            if (h[i] <= 0) {
+                // Underwater: never erodes. What settles here shoals the sea bed
+                // toward the waterline, building a delta at a gentle river
+                // mouth. A mouth that is still cutting hard carries its load
+                // straight past the shore instead, which leaves the drowned
+                // valley open as a fjord.
+                if (load > 0) {
+                    var ceiling = 0.001;
+                    if (upMin[i] < ceiling) ceiling = upMin[i];
+                    var drop = load * opts.deposition * (1 - vigour[i]);
+                    var room = ceiling - newh[i];
+                    if (drop > room) drop = room;
+                    if (drop > 0) {
+                        newh[i] += drop;
+                        deposited += drop;
+                        load -= drop;
+                    }
+                    if (d >= 0) {
+                        sed[d] += load;
+                        // the plume slows as it spreads, so whatever is left
+                        // drops out further offshore
+                        var carried = vigour[i] * 0.6;
+                        if (carried > vigour[d]) vigour[d] = carried;
+                    }
+                }
+                continue;
+            }
+
+            if (d < 0) {
+                // a pit with nowhere to drain fills in, but only up to the level
+                // of the ground that fed it
+                if (load > 0 && upMin[i] > newh[i]) {
+                    var pitFill = load * opts.deposition;
+                    var pitRoom = upMin[i] - newh[i];
+                    if (pitFill > pitRoom) pitFill = pitRoom;
+                    if (pitFill > 0) {
+                        newh[i] += pitFill;
+                        deposited += pitFill;
+                    }
+                }
+                continue;
+            }
+
+            var dist = distance(mesh, i, d);
+            // sea level is the base level, not the sea bed, so river mouths
+            // grade to the shore instead of trying to cut down to the deeps
+            var base = h[d] > 0 ? h[d] : 0;
+            var graded = K * Math.pow(flux[i], -opts.concavity) * dist;
+            var excess = (h[i] - base) - graded;
+
+            if (excess > 0) {
+                var power = 0.25 + 0.75 * Math.min(1, Math.sqrt(flux[i] / fluxRef));
+                var cut = opts.strength * excess * power;
+                var headroom = (h[i] - base) * 0.9;
+                if (cut > headroom) cut = headroom;
+                if (cut > 0) {
+                    newh[i] -= cut;
+                    eroded += cut;
+                    load += cut;
+                }
+            } else if (load > 0) {
+                // how much of what the water is carrying is allowed to settle
+                // here, capped by the room between the ground and the profile
+                var fill = opts.strength * (-excess);
+                var available = load * opts.deposition;
+                if (fill > available) fill = available;
+                var headSpace = upMin[i] - newh[i];
+                if (fill > headSpace) fill = headSpace;
+                if (fill > 0) {
+                    newh[i] += fill;
+                    deposited += fill;
+                    load -= fill;
+                }
+            }
+
+            if (h[d] <= 0) {
+                // How hard the stream is still cutting as it reaches the shore,
+                // measured against the slopes this terrain actually runs at. A
+                // steep plunge into the sea is a fjord mouth, not a delta.
+                var mouth = (h[i] - base) / dist / slopeRef;
+                var v = (mouth - 0.5) / 1.5;
+                if (v < 0) v = 0;
+                if (v > 1) v = 1;
+                if (v > vigour[d]) vigour[d] = v;
+            }
+
+            sed[d] += load;
+        }
+
+        return { h: newh, eroded: eroded, deposited: deposited };
     }
 
-    function erode(h, amount) {
-        var er = erosionRate(h);
-        var newh = zero(h.mesh);
-        var maxr = d3.max(er);
-        for (var i = 0; i < h.length; i++) {
-            newh[i] = h[i] - amount * (er[i] / maxr);
-        }
-        return newh;
-    }
-
-    function doErosion(h, amount, n) {
+    function doErosion(h, opts, n) {
         n = n || 1;
         h = fillSinks(h);
+        var eroded = 0, deposited = 0;
         for (var i = 0; i < n; i++) {
-            h = erode(h, amount);
-            h = fillSinks(h);
+            var pass = erosionPass(h, opts);
+            eroded += pass.eroded;
+            deposited += pass.deposited;
+            h = fillSinks(pass.h);
         }
-        return h;
+        return { h: h, eroded: eroded, deposited: deposited };
     }
 
     function setSeaLevel(h, q) {
@@ -911,28 +2138,372 @@
         return h;
     }
 
+    // Blend each vertex toward the mean of its neighbours. Unlike relax() this
+    // leaves border vertices where they are, and can hold the coastline still.
+    function smooth(h, strength, landOnly) {
+        var newh = zero(h.mesh);
+        for (var i = 0; i < h.length; i++) {
+            var nbs = neighbours(h.mesh, i);
+            if (nbs.length < 3 || (landOnly && h[i] <= 0)) {
+                newh[i] = h[i];
+                continue;
+            }
+            var avg = d3.mean(nbs.map(function (j) { return h[j]; }));
+            var v = h[i] + strength * (avg - h[i]);
+            if (landOnly && v <= 0) v = 1e-5;
+            newh[i] = v;
+        }
+        return newh;
+    }
+
+    function doSmoothing(h, strength, n, landOnly) {
+        for (var i = 0; i < n; i++) {
+            h = smooth(h, strength, landOnly);
+        }
+        return h;
+    }
+
+    // ============================================
+    // ELEVATION COLOURS
+    // ============================================
+    // Hypsometric tints: a separate ramp above and below sea level, so the
+    // heightmap reads as land and water instead of one continuous gradient.
+    var LAND_RAMP = [
+        [0.00, [ 92, 140,  84]],
+        [0.12, [133, 161,  86]],
+        [0.30, [186, 178, 108]],
+        [0.50, [168, 139,  92]],
+        [0.70, [138, 110,  88]],
+        [0.86, [158, 150, 146]],
+        [1.00, [250, 250, 252]]
+    ];
+
+    var SEA_RAMP = [
+        [0.00, [  7,  26,  58]],
+        [0.35, [ 16,  62, 112]],
+        [0.70, [ 42, 112, 168]],
+        [1.00, [134, 192, 217]]
+    ];
+
+    function rampRGB(ramp, t) {
+        if (!(t > 0)) t = 0;
+        if (t > 1) t = 1;
+        for (var i = 1; i < ramp.length; i++) {
+            if (t <= ramp[i][0] || i === ramp.length - 1) {
+                var a = ramp[i - 1], b = ramp[i];
+                var span = b[0] - a[0];
+                var f = span > 0 ? (t - a[0]) / span : 0;
+                if (f < 0) f = 0;
+                if (f > 1) f = 1;
+                return [
+                    Math.round(a[1][0] + f * (b[1][0] - a[1][0])),
+                    Math.round(a[1][1] + f * (b[1][1] - a[1][1])),
+                    Math.round(a[1][2] + f * (b[1][2] - a[1][2]))
+                ];
+            }
+        }
+        return ramp[ramp.length - 1][1];
+    }
+
+    function rampCSS(ramp) {
+        var stops = [];
+        for (var i = 0; i < ramp.length; i++) {
+            stops.push(rgbStr(ramp[i][1]) + ' ' + Math.round(100 * ramp[i][0]) + '%');
+        }
+        return 'linear-gradient(to right, ' + stops.join(', ') + ')';
+    }
+
+    function rgbStr(c) {
+        return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+    }
+
+    function elevationExtremes(h) {
+        var hi = 1e-6, lo = -1e-6;
+        for (var i = 0; i < h.length; i++) {
+            if (h[i] > hi) hi = h[i];
+            if (h[i] < lo) lo = h[i];
+        }
+        return { hi: hi, lo: lo };
+    }
+
+    function elevationRGB(z, ext) {
+        if (z > 0) return rampRGB(LAND_RAMP, z / ext.hi);
+        return rampRGB(SEA_RAMP, 1 - z / ext.lo);
+    }
+
     // ============================================
     // CITIES AND TERRITORIES
     // ============================================
-    function cityScore(h, cities) {
-        var score = map(getFlux(h), Math.sqrt);
+    function siteWeights() {
+        function val(id, dflt) {
+            var el = document.getElementById(id);
+            var v = el ? parseFloat(el.value) : NaN;
+            return isNaN(v) ? dflt : v;
+        }
+        return {
+            river: val('w-river', 1.0),
+            coast: val('w-coast', 0.8),
+            terrain: val('w-terrain', 0.5),
+            mass: val('w-mass', 0.9),
+            spacing: val('w-spacing', 1.5)
+        };
+    }
+
+    // Connected landmasses, by flood fill over the mesh adjacency.
+    function landMasses(h) {
+        var comp = new Int32Array(h.length);
+        for (var i = 0; i < comp.length; i++) comp[i] = -1;
+        var sizes = [];
+        for (var i = 0; i < h.length; i++) {
+            if (h[i] <= 0 || comp[i] >= 0) continue;
+            var id = sizes.length;
+            var stack = [i];
+            var n = 0;
+            comp[i] = id;
+            while (stack.length) {
+                var u = stack.pop();
+                n++;
+                var nbs = h.mesh.adj[u] || [];
+                for (var k = 0; k < nbs.length; k++) {
+                    var v = nbs[k];
+                    if (h[v] > 0 && comp[v] < 0) {
+                        comp[v] = id;
+                        stack.push(v);
+                    }
+                }
+            }
+            sizes.push(n);
+        }
+        return { comp: comp, sizes: sizes };
+    }
+
+    // Multi-source breadth-first search, returning hop counts (-1 = unreached).
+    function hopsFrom(mesh, isSource, passable) {
+        var dist = new Int32Array(mesh.vxs.length);
+        for (var i = 0; i < dist.length; i++) dist[i] = -1;
+        var queue = [];
+        for (var i = 0; i < mesh.vxs.length; i++) {
+            if (isSource(i)) {
+                dist[i] = 0;
+                queue.push(i);
+            }
+        }
+        for (var qi = 0; qi < queue.length; qi++) {
+            var u = queue[qi];
+            var nbs = mesh.adj[u] || [];
+            for (var k = 0; k < nbs.length; k++) {
+                var v = nbs[k];
+                if (dist[v] < 0 && passable(v)) {
+                    dist[v] = dist[u] + 1;
+                    queue.push(v);
+                }
+            }
+        }
+        return dist;
+    }
+
+    // Fraction of the mesh within `radius` of each vertex that is dry land.
+    // Low values mean an islet or a thin cape, high values mean solid interior.
+    function landFractionField(h, radius) {
+        var mesh = h.mesh;
+        var n = h.length;
+        var buckets = {};
+        for (var i = 0; i < n; i++) {
+            var k = Math.floor(mesh.vxs[i][0] / radius) + ',' + Math.floor(mesh.vxs[i][1] / radius);
+            if (buckets[k] === undefined) buckets[k] = [];
+            buckets[k].push(i);
+        }
+        var out = new Float64Array(n);
+        var r2 = radius * radius;
+        for (var i = 0; i < n; i++) {
+            var p = mesh.vxs[i];
+            var cx = Math.floor(p[0] / radius);
+            var cy = Math.floor(p[1] / radius);
+            var land = 0, total = 0;
+            for (var dx = -1; dx <= 1; dx++) {
+                for (var dy = -1; dy <= 1; dy++) {
+                    var bucket = buckets[(cx + dx) + ',' + (cy + dy)];
+                    if (bucket === undefined) continue;
+                    for (var b = 0; b < bucket.length; b++) {
+                        var j = bucket[b];
+                        var q = mesh.vxs[j];
+                        if ((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]) > r2) continue;
+                        total++;
+                        if (h[j] > 0) land++;
+                    }
+                }
+            }
+            out[i] = total ? land / total : 0;
+        }
+        return out;
+    }
+
+    function meshStep(mesh) {
+        var stride = Math.max(1, Math.floor(mesh.edges.length / 500));
+        var sum = 0, count = 0;
+        for (var i = 0; i < mesh.edges.length; i += stride) {
+            var e = mesh.edges[i];
+            sum += distance(mesh, e[0], e[1]);
+            count++;
+        }
+        return count ? sum / count : 0.01;
+    }
+
+    function clamp01(x) {
+        return x < 0 ? 0 : x > 1 ? 1 : x;
+    }
+
+    // Everything about the terrain that bears on where people would settle.
+    // Cached on the height array, which is replaced whenever the terrain changes.
+    function strategicFactors(h) {
+        if (h.strategic) return h.strategic;
+
+        var n = h.length;
+        var mesh = h.mesh;
+        var flux = getFlux(h);
+        var dh = downhill(h);
+        var slope = getSlope(h);
+        var masses = landMasses(h);
+        var ext = elevationExtremes(h);
+        var step = meshStep(mesh);
+
+        // Confluences: a vertex fed by two or more comparable tributaries. The
+        // balance term is what separates a real junction from a trickle joining
+        // a trunk river.
+        var tribs = [];
+        for (var i = 0; i < n; i++) {
+            if (h[i] <= 0) continue;
+            var d = dh[i];
+            if (d < 0) continue;
+            if (tribs[d] === undefined) tribs[d] = [];
+            tribs[d].push(flux[i]);
+        }
+
+        var junction = new Float64Array(n);
+        for (var i = 0; i < n; i++) {
+            var ups = tribs[i];
+            if (h[i] <= 0 || ups === undefined || ups.length < 2) continue;
+            ups.sort(d3.descending);
+            junction[i] = Math.sqrt(ups[0] + ups[1]) * (ups[1] / ups[0]);
+        }
+
+        // Reference levels from high quantiles rather than maxima, so a single
+        // outsized river mouth does not flatten every other candidate to nothing.
+        var flows = [], junctions = [], slopes = [];
+        var landCount = 0;
+        for (var i = 0; i < n; i++) {
+            if (h[i] <= 0) continue;
+            landCount++;
+            flows.push(Math.sqrt(flux[i]));
+            slopes.push(slope[i]);
+            if (junction[i] > 0) junctions.push(junction[i]);
+        }
+        flows.sort(d3.ascending);
+        junctions.sort(d3.ascending);
+        slopes.sort(d3.ascending);
+
+        var flowRef = d3.quantile(flows, 0.995) || 1e-9;
+        var junctionRef = d3.quantile(junctions, 0.995) || 1e-9;
+        var slopeRef = d3.quantile(slopes, 0.75) || 1e-9;
+
+        var riverCut = flowRef * 0.4;
+        var distToRiver = hopsFrom(mesh,
+            function (i) { return h[i] > 0 && Math.sqrt(flux[i]) >= riverCut; },
+            function (i) { return h[i] > 0; });
+        var distToSea = hopsFrom(mesh,
+            function (i) {
+                if (h[i] > 0) return false;
+                var nbs = mesh.adj[i] || [];
+                for (var k = 0; k < nbs.length; k++) if (h[nbs[k]] > 0) return true;
+                return false;
+            },
+            function () { return true; });
+
+        var local = landFractionField(h, Math.max(4 * step, 0.03));
+        var region = landFractionField(h, 0.11);
+        var biggest = d3.max(masses.sizes) || 1;
+
+        var f = {
+            flow: new Float64Array(n),
+            junction: new Float64Array(n),
+            fresh: new Float64Array(n),
+            harbour: new Float64Array(n),
+            terrain: new Float64Array(n),
+            mass: new Float64Array(n),
+            rel: new Float64Array(n),
+            landCount: landCount,
+            step: step
+        };
+
+        for (var i = 0; i < n; i++) {
+            if (h[i] <= 0) continue;
+
+            f.flow[i] = clamp01(Math.sqrt(flux[i]) / flowRef);
+            f.junction[i] = clamp01(junction[i] / junctionRef);
+
+            var dr = distToRiver[i] < 0 ? 9 : distToRiver[i] * step;
+            f.fresh[i] = Math.exp(-Math.pow(dr / 0.04, 2));
+
+            // A harbour wants water in front of it and land behind it, which is
+            // what tells a sheltered bay from an exposed cape or a lone rock.
+            var ds = distToSea[i] < 0 ? 9 : distToSea[i] * step;
+            f.harbour[i] = Math.exp(-Math.pow(ds / 0.045, 2)) * clamp01(region[i] / 0.55);
+
+            var flat = Math.exp(-Math.pow(slope[i] / slopeRef, 2));
+            var low = 1 - Math.pow(clamp01(h[i] / ext.hi), 0.75);
+            f.terrain[i] = 0.55 * flat + 0.45 * low;
+
+            var rel = (masses.sizes[masses.comp[i]] || 1) / biggest;
+            f.rel[i] = rel;
+            f.mass[i] = Math.sqrt(rel) * (0.35 + 0.65 * clamp01(local[i] / 0.75));
+        }
+
+        h.strategic = f;
+        return f;
+    }
+
+    // Composite site value. Each factor is normalised to 0..1 first, so the
+    // weights mean what they say and no single term can run away with the score.
+    function cityScore(h, cities, ncities) {
+        var f = strategicFactors(h);
+        var w = siteWeights();
+        var score = zero(h.mesh);
+
+        // Spacing scales with how much land each city has to share, instead of
+        // a fixed radius that made remote islets look attractive.
+        var target = Math.max(1, ncities || cities.length + 1);
+        var landArea = (f.landCount / h.length) * h.mesh.extent.width * h.mesh.extent.height;
+        var spacingR = 1.15 * Math.sqrt(landArea / (Math.PI * target));
+        if (!(spacingR > 0.01)) spacingR = 0.05;
+
         for (var i = 0; i < h.length; i++) {
             if (h[i] <= 0 || isnearedge(h.mesh, i)) {
                 score[i] = -999999;
                 continue;
             }
-            score[i] += 0.01 / (1e-9 + Math.abs(h.mesh.vxs[i][0]) - h.mesh.extent.width/2);
-            score[i] += 0.01 / (1e-9 + Math.abs(h.mesh.vxs[i][1]) - h.mesh.extent.height/2);
+
+            var river = 0.45 * f.flow[i] + 0.40 * f.junction[i] + 0.15 * f.fresh[i];
+            var s = w.river * river +
+                    w.coast * f.harbour[i] +
+                    w.terrain * f.terrain[i] +
+                    w.mass * f.mass[i];
+
+            // No one founds a capital on a sandbar.
+            if (f.rel[i] < 0.02) s -= 3;
+
             for (var j = 0; j < cities.length; j++) {
-                score[i] -= 0.02 / (distance(h.mesh, cities[j], i) + 1e-9);
+                var d = distance(h.mesh, cities[j], i) / spacingR;
+                s -= w.spacing * Math.exp(-d * d);
             }
+
+            score[i] = s;
         }
         return score;
     }
 
     function placeCity(render) {
         render.cities = render.cities || [];
-        var score = cityScore(render.h, render.cities);
+        var score = cityScore(render.h, render.cities, render.params.ncities);
         var newcity = d3.scan(score, d3.descending);
         render.cities.push(newcity);
     }
@@ -1138,6 +2709,31 @@
             });
     }
 
+    // Heightmap with land and sea on their own ramps, plus a little relief
+    // shading so the shape of the terrain is readable at a glance.
+    function visualizeElevation(svg, h) {
+        var ext = elevationExtremes(h);
+        var colors = [];
+        for (var i = 0; i < h.length; i++) {
+            var c = elevationRGB(h[i], ext);
+            var s = trislope(h, i);
+            // light from the north-west
+            var shade = 1 + 0.55 * (s[0] + s[1]) / (1 + Math.abs(s[0]) + Math.abs(s[1]));
+            if (h[i] <= 0) shade = 1 + 0.4 * (shade - 1);
+            colors[i] = rgbStr([
+                Math.max(0, Math.min(255, Math.round(c[0] * shade))),
+                Math.max(0, Math.min(255, Math.round(c[1] * shade))),
+                Math.max(0, Math.min(255, Math.round(c[2] * shade)))
+            ]);
+        }
+        var tris = svg.selectAll('path.field').data(h.mesh.tris);
+        tris.enter().append('path').classed('field', true);
+        tris.exit().remove();
+        svg.selectAll('path.field')
+            .attr('d', makeD3Path)
+            .style('fill', function (d, i) { return colors[i]; });
+    }
+
     function drawPaths(svg, cls, paths) {
         var pathSel = svg.selectAll('path.' + cls).data(paths);
         pathSel.enter().append('path').classed(cls, true);
@@ -1320,16 +2916,408 @@
     }
 
     // ============================================
+    // 3D MESH VIEW
+    // ============================================
+    var SHADE_LEVELS = 28;
+    var ELEV_BINS = 48;
+
+    var view3d = {
+        canvas: null,
+        ctx: null,
+        yaw: -0.65,
+        pitch: 0.60,
+        zoom: 1,
+        panX: 0,
+        panY: 0,
+        dragging: false,
+        panning: false,
+        lastX: 0,
+        lastY: 0,
+        pending: false,
+        size: 600,
+        dpr: 1,
+        px: null,
+        py: null,
+        depth: null,
+        shade: null
+    };
+
+    // The heights live at triangle centres, so average them onto the shared
+    // mesh points: that turns the field of flat facets into one continuous
+    // surface with no cracks along the triangle edges.
+    function buildSurface(h) {
+        if (h.surface) return h.surface;
+
+        var mesh = h.mesh;
+        var ext = elevationExtremes(h);
+        var sums = new Map();
+
+        for (var i = 0; i < h.length; i++) {
+            var tri = mesh.tris[i];
+            if (!tri) continue;
+            for (var k = 0; k < tri.length; k++) {
+                var rec = sums.get(tri[k]);
+                if (rec === undefined) sums.set(tri[k], [h[i], 1]);
+                else { rec[0] += h[i]; rec[1]++; }
+            }
+        }
+
+        var count = 0;
+        for (var i = 0; i < h.length; i++) {
+            var tri = mesh.tris[i];
+            if (tri && tri.length >= 3) count += tri.length - 2;
+        }
+
+        var surf = {
+            n: 0,
+            x: new Float32Array(count * 3),
+            y: new Float32Array(count * 3),
+            z: new Float32Array(count * 3),
+            bin: new Uint8Array(count),
+            land: new Uint8Array(count),
+            ext: ext,
+            binRGB: [],
+            colorCache: []
+        };
+
+        for (var i = 0; i < h.length; i++) {
+            var tri = mesh.tris[i];
+            if (!tri || tri.length < 3) continue;
+            for (var fan = 1; fan + 1 < tri.length; fan++) {
+                var o = surf.n * 3;
+                var corners = [tri[0], tri[fan], tri[fan + 1]];
+                for (var k = 0; k < 3; k++) {
+                    var site = corners[k];
+                    var rec = sums.get(site);
+                    surf.x[o + k] = site[0];
+                    surf.y[o + k] = site[1];
+                    surf.z[o + k] = rec ? rec[0] / rec[1] : h[i];
+                }
+                var zm = (surf.z[o] + surf.z[o + 1] + surf.z[o + 2]) / 3;
+                var t = zm > 0 ? zm / ext.hi : 1 - zm / ext.lo;
+                var b = Math.round(clamp01(t) * (ELEV_BINS - 1));
+                surf.land[surf.n] = zm > 0 ? 1 : 0;
+                surf.bin[surf.n] = (zm > 0 ? ELEV_BINS : 0) + b;
+                surf.n++;
+            }
+        }
+
+        for (var b = 0; b < ELEV_BINS; b++) {
+            var t = b / (ELEV_BINS - 1);
+            surf.binRGB[b] = rampRGB(SEA_RAMP, t);
+            surf.binRGB[ELEV_BINS + b] = rampRGB(LAND_RAMP, t);
+        }
+
+        h.surface = surf;
+        return surf;
+    }
+
+    // Quantised colours: 48 elevation bins times 28 shading levels is a few
+    // hundred strings, built once, instead of 30k per frame.
+    function shadedColor(surf, bin, shade) {
+        var sl = Math.round(clamp01(shade) * (SHADE_LEVELS - 1));
+        var key = bin * SHADE_LEVELS + sl;
+        var c = surf.colorCache[key];
+        if (c === undefined) {
+            var base = surf.binRGB[bin];
+            var m = 0.35 + 0.78 * (sl / (SHADE_LEVELS - 1));
+            c = 'rgb(' +
+                Math.min(255, Math.round(base[0] * m)) + ',' +
+                Math.min(255, Math.round(base[1] * m)) + ',' +
+                Math.min(255, Math.round(base[2] * m)) + ')';
+            surf.colorCache[key] = c;
+        }
+        return c;
+    }
+
+    function riverSegments3D(h) {
+        if (h.river3d) return h.river3d;
+        var dh = downhill(h);
+        var flux = getFlux(h);
+        var above = 0;
+        for (var i = 0; i < h.length; i++) if (h[i] > 0) above++;
+        var limit = 0.01 * above / h.length;
+        var segs = [];
+        for (var i = 0; i < dh.length; i++) {
+            var d = dh[i];
+            if (d < 0 || h[i] <= 0 || flux[i] <= limit) continue;
+            if (isnearedge(h.mesh, i)) continue;
+            segs.push({
+                ax: h.mesh.vxs[i][0], ay: h.mesh.vxs[i][1], az: h[i],
+                bx: h.mesh.vxs[d][0], by: h.mesh.vxs[d][1], bz: h[d] > 0 ? h[d] : 0,
+                w: Math.min(3.5, 0.8 + 25 * flux[i])
+            });
+        }
+        h.river3d = segs;
+        return segs;
+    }
+
+    function request3D() {
+        if (view3d.pending) return;
+        view3d.pending = true;
+        window.requestAnimationFrame(function () {
+            view3d.pending = false;
+            draw3D();
+        });
+    }
+
+    function reset3DView() {
+        view3d.yaw = -0.65;
+        view3d.pitch = 0.60;
+        view3d.zoom = 1;
+        view3d.panX = 0;
+        view3d.panY = 0;
+        request3D();
+    }
+
+    function draw3D() {
+        if (!state.h || state.viewMode !== '3d') return;
+        var ctx = view3d.ctx;
+        if (!ctx) return;
+
+        var h = state.h;
+        var surf = buildSurface(h);
+        var size = view3d.size;
+        var vscale = parseFloat(document.getElementById('vscale').value);
+        var flatSea = document.getElementById('flood-sea').checked;
+        var wire = document.getElementById('show-wire-3d').checked;
+        var withRivers = layers.rivers;
+        var sunDeg = parseFloat(document.getElementById('sun-azimuth').value);
+
+        ctx.setTransform(view3d.dpr, 0, 0, view3d.dpr, 0, 0);
+        var sky = ctx.createLinearGradient(0, 0, 0, size);
+        sky.addColorStop(0, '#08121f');
+        sky.addColorStop(1, '#1b3a5c');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, size, size);
+
+        // Orbit camera: yaw about the vertical axis, pitch above the horizon.
+        var cy = Math.cos(view3d.yaw), sy = Math.sin(view3d.yaw);
+        var cp = Math.cos(view3d.pitch), sp = Math.sin(view3d.pitch);
+        var rx = -sy, ry = cy;                          // screen right
+        var ux = -sp * cy, uy = -sp * sy, uz = cp;      // screen up
+        var fx = cp * cy, fy = cp * sy, fz = sp;        // toward the camera
+
+        var D = 3.0;
+        var scale = size * 0.72 * view3d.zoom;
+        var ox = size / 2 + view3d.panX;
+        var oy = size / 2 + view3d.panY;
+        var zc = 0.45 * vscale * surf.ext.hi;
+
+        var sunA = sunDeg * Math.PI / 180;
+        var lz = Math.sin(0.85), lc = Math.cos(0.85);
+        var lx = lc * Math.cos(sunA), ly = lc * Math.sin(sunA);
+
+        function project(x, y, z) {
+            var wz = z * vscale - zc;
+            var dep = x * fx + y * fy + wz * fz;
+            var p = D / (D - dep);
+            return [
+                ox + scale * (x * rx + y * ry) * p,
+                oy - scale * (x * ux + y * uy + wz * uz) * p,
+                dep
+            ];
+        }
+
+        var n = surf.n;
+        if (!view3d.px || view3d.px.length < n * 3) {
+            view3d.px = new Float64Array(n * 3);
+            view3d.py = new Float64Array(n * 3);
+            view3d.depth = new Float64Array(n);
+            view3d.shade = new Float32Array(n);
+        }
+        var px = view3d.px, py = view3d.py, depth = view3d.depth, shade = view3d.shade;
+
+        var order = [];
+        for (var t = 0; t < n; t++) {
+            if (flatSea && !surf.land[t]) continue;
+            var o = t * 3;
+
+            var x0 = surf.x[o], y0 = surf.y[o], z0 = surf.z[o];
+            var x1 = surf.x[o + 1], y1 = surf.y[o + 1], z1 = surf.z[o + 1];
+            var x2 = surf.x[o + 2], y2 = surf.y[o + 2], z2 = surf.z[o + 2];
+            if (flatSea) {
+                if (z0 < 0) z0 = 0;
+                if (z1 < 0) z1 = 0;
+                if (z2 < 0) z2 = 0;
+            }
+            z0 = z0 * vscale - zc;
+            z1 = z1 * vscale - zc;
+            z2 = z2 * vscale - zc;
+
+            var d0 = x0 * fx + y0 * fy + z0 * fz;
+            var d1 = x1 * fx + y1 * fy + z1 * fz;
+            var d2 = x2 * fx + y2 * fy + z2 * fz;
+            var p0 = D / (D - d0), p1 = D / (D - d1), p2 = D / (D - d2);
+
+            px[o] = ox + scale * (x0 * rx + y0 * ry) * p0;
+            py[o] = oy - scale * (x0 * ux + y0 * uy + z0 * uz) * p0;
+            px[o + 1] = ox + scale * (x1 * rx + y1 * ry) * p1;
+            py[o + 1] = oy - scale * (x1 * ux + y1 * uy + z1 * uz) * p1;
+            px[o + 2] = ox + scale * (x2 * rx + y2 * ry) * p2;
+            py[o + 2] = oy - scale * (x2 * ux + y2 * uy + z2 * uz) * p2;
+
+            var ax = x1 - x0, ay = y1 - y0, az = z1 - z0;
+            var bx = x2 - x0, by = y2 - y0, bz = z2 - z0;
+            var nx = ay * bz - az * by;
+            var ny = az * bx - ax * bz;
+            var nz = ax * by - ay * bx;
+            if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+            var len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+
+            shade[t] = (nx * lx + ny * ly + nz * lz) / len;
+            depth[t] = (d0 + d1 + d2) / 3;
+            order.push(t);
+        }
+        order.sort(function (a, b) { return depth[a] - depth[b]; });
+
+        // Flat water: one plane at sea level, drawn before the land. Everything
+        // above it is land, so nothing needs to be sorted against it.
+        if (flatSea) {
+            var w2 = h.mesh.extent.width / 2, h2 = h.mesh.extent.height / 2;
+            var quad = [project(-w2, -h2, 0), project(w2, -h2, 0), project(w2, h2, 0), project(-w2, h2, 0)];
+            var seaC = rampRGB(SEA_RAMP, 0.5);
+            var m = 0.4 + 0.75 * lz;
+            ctx.beginPath();
+            ctx.moveTo(quad[0][0], quad[0][1]);
+            for (var q = 1; q < 4; q++) ctx.lineTo(quad[q][0], quad[q][1]);
+            ctx.closePath();
+            ctx.fillStyle = 'rgb(' + Math.round(seaC[0] * m) + ',' + Math.round(seaC[1] * m) + ',' + Math.round(seaC[2] * m) + ')';
+            ctx.fill();
+        }
+
+        var rivers = [];
+        if (withRivers) {
+            var segs = riverSegments3D(h);
+            for (var i = 0; i < segs.length; i++) {
+                var s = segs[i];
+                var a = project(s.ax, s.ay, s.az);
+                var b = project(s.bx, s.by, s.bz);
+                rivers.push({ d: (a[2] + b[2]) / 2, x1: a[0], y1: a[1], x2: b[0], y2: b[1], w: s.w });
+            }
+            rivers.sort(function (a, b) { return a.d - b.d; });
+        }
+
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+        ctx.lineWidth = 0.4;
+
+        // Painter's algorithm, merging the two depth-sorted lists as we go so
+        // rivers sit on the slope they belong to rather than on top of the lot.
+        var ri = 0;
+        for (var li = 0; li < order.length; li++) {
+            var t = order[li];
+            var dep = depth[t];
+            while (ri < rivers.length && rivers[ri].d < dep) {
+                drawRiver3D(ctx, rivers[ri++]);
+            }
+            var o = t * 3;
+            ctx.beginPath();
+            ctx.moveTo(px[o], py[o]);
+            ctx.lineTo(px[o + 1], py[o + 1]);
+            ctx.lineTo(px[o + 2], py[o + 2]);
+            ctx.closePath();
+            ctx.fillStyle = shadedColor(surf, surf.bin[t], shade[t]);
+            ctx.fill();
+            if (wire) ctx.stroke();
+        }
+        while (ri < rivers.length) drawRiver3D(ctx, rivers[ri++]);
+
+        updateLegend('elevation', surf.ext);
+    }
+
+    function drawRiver3D(ctx, r) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(70,150,205,0.95)';
+        ctx.lineWidth = r.w;
+        ctx.beginPath();
+        ctx.moveTo(r.x1, r.y1);
+        ctx.lineTo(r.x2, r.y2);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function init3DControls() {
+        var canvas = document.getElementById('map-canvas-3d');
+        view3d.canvas = canvas;
+        view3d.ctx = canvas.getContext('2d');
+
+        canvas.addEventListener('mousedown', function (ev) {
+            view3d.dragging = true;
+            view3d.panning = ev.shiftKey;
+            view3d.lastX = ev.clientX;
+            view3d.lastY = ev.clientY;
+            canvas.classList.add('dragging');
+            ev.preventDefault();
+        });
+
+        window.addEventListener('mousemove', function (ev) {
+            if (!view3d.dragging) return;
+            var dx = ev.clientX - view3d.lastX;
+            var dy = ev.clientY - view3d.lastY;
+            view3d.lastX = ev.clientX;
+            view3d.lastY = ev.clientY;
+            if (view3d.panning) {
+                view3d.panX += dx;
+                view3d.panY += dy;
+            } else {
+                view3d.yaw += dx * 0.008;
+                view3d.pitch -= dy * 0.006;
+                if (view3d.pitch < 0.06) view3d.pitch = 0.06;
+                if (view3d.pitch > 1.45) view3d.pitch = 1.45;
+            }
+            request3D();
+        });
+
+        window.addEventListener('mouseup', function () {
+            view3d.dragging = false;
+            canvas.classList.remove('dragging');
+        });
+
+        canvas.addEventListener('wheel', function (ev) {
+            view3d.zoom *= Math.exp(-ev.deltaY * 0.0012);
+            if (view3d.zoom < 0.3) view3d.zoom = 0.3;
+            if (view3d.zoom > 5) view3d.zoom = 5;
+            ev.preventDefault();
+            request3D();
+        }, { passive: false });
+    }
+
+    function download3DPNG() {
+        if (!view3d.canvas) return;
+        var link = document.createElement('a');
+        link.href = view3d.canvas.toDataURL('image/png');
+        link.download = 'fantasy-map-3d.png';
+        link.click();
+        updateStatus('3D view downloaded as PNG');
+    }
+
+    // ============================================
     // APPLICATION STATE
     // ============================================
     var state = {
         mesh: null,
         h: null,
-        hBeforeSeaLevel: null, // Store heights before sea level adjustment
+        hBase: null,             // the map as generated: where recipes start
+        hBeforeLast: null,       // heights before the recipe's last step (to retune it in place)
+        recipe: { name: 'Untitled', steps: [] },
+        recipeStale: false,      // steps edited since the map was last built from them
+        lastRunMs: 0,
+        openStep: -1,
+        stroke: null,            // brush dabs of the stroke in progress
+        lastErosion: null,
         render: null,
         paintMode: 'none',
         isPainting: false,
-        currentView: 'heightmap' // Track current view: 'heightmap', 'terrain', 'cityvalue'
+        genMode: 'volcanic',
+        lastSegments: 0,
+        patch: null,             // parsed plangen-patch JSON (genMode 'patch')
+        patchFractal: null,
+        patchInflow: [],         // river entry points from off-map plangen tiles
+        viewMode: '2d',          // '2d' (svg map) or '3d' (canvas mesh)
+        tool: 'generate',        // which left-hand tool tab is open
+        valueCities: null
     };
 
     var svg = d3.select('#map-svg');
@@ -1354,56 +3342,416 @@
 
     function resizeSVG() {
         var container = document.getElementById('map-container');
-        var size = Math.min(container.clientWidth - 40, container.clientHeight - 60);
+        var size = Math.min(container.clientWidth - 32, container.clientHeight - 32);
+        if (size < 50) size = 50;
         svg.attr('width', size).attr('height', size);
+
+        if (view3d.canvas) {
+            var dpr = window.devicePixelRatio || 1;
+            view3d.size = size;
+            view3d.dpr = dpr;
+            view3d.canvas.width = Math.round(size * dpr);
+            view3d.canvas.height = Math.round(size * dpr);
+            view3d.canvas.style.width = size + 'px';
+            view3d.canvas.style.height = size + 'px';
+            if (state.viewMode === '3d') request3D();
+        }
+    }
+
+    // ============================================
+    // PANELS, VIEW MODE AND LAYERS
+    // ============================================
+    // Every view in the app is one base layer plus whichever overlays are
+    // switched on, so the panel on the right is the whole of the display state.
+    var layers = {
+        base: 'elevation',
+        coast: true,
+        rivers: false,
+        slopes: false,
+        borders: false,
+        cities: false,
+        labels: false
+    };
+
+    function setRibbonTab(name) {
+        state.tool = name;
+        closePopouts();
+
+        var tabs = document.querySelectorAll('.ribbon-tabs button');
+        for (var i = 0; i < tabs.length; i++) {
+            tabs[i].classList.toggle('active', tabs[i].getAttribute('data-ribbon') === name);
+        }
+        var pages = document.querySelectorAll('.ribbon-page');
+        for (var i = 0; i < pages.length; i++) {
+            pages[i].classList.toggle('active', pages[i].id === 'ribbon-' + name);
+        }
+
+        // the brush belongs to the paint tab and nowhere else
+        if (name !== 'paint' && state.paintMode !== 'none') setPaintMode('none');
+    }
+
+    // A command's settings hang below the ribbon, anchored under the button
+    // that opened them, so one click runs the action and the caret reveals
+    // everything that shapes it.
+    function openPopout(ev, id) {
+        var pop = document.getElementById(id);
+        var alreadyOpen = pop.classList.contains('open');
+        closePopouts();
+        if (alreadyOpen) return;
+
+        var ribbon = document.getElementById('ribbon');
+        var cmd = ev.currentTarget.parentNode;
+        var ribbonBox = ribbon.getBoundingClientRect();
+        pop.style.left = (cmd.getBoundingClientRect().left - ribbonBox.left) + 'px';
+        pop.classList.add('open');
+        cmd.classList.add('open');
+
+        var box = pop.getBoundingClientRect();
+        if (box.right > window.innerWidth - 8) {
+            pop.style.left = Math.max(8, window.innerWidth - 8 - box.width - ribbonBox.left) + 'px';
+        }
+        ev.stopPropagation();
+    }
+
+    function closePopouts() {
+        var pops = document.querySelectorAll('.popout.open');
+        for (var i = 0; i < pops.length; i++) pops[i].classList.remove('open');
+        var cmds = document.querySelectorAll('.cmd.open');
+        for (var i = 0; i < cmds.length; i++) cmds[i].classList.remove('open');
+    }
+
+    document.addEventListener('mousedown', function (ev) {
+        if (ev.target.closest && ev.target.closest('.popout, .cmd-more, .cmd-main')) return;
+        closePopouts();
+    });
+
+    document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') closePopouts();
+    });
+
+    function setViewMode(mode) {
+        state.viewMode = mode === '3d' ? '3d' : '2d';
+        document.body.classList.toggle('mode-3d', state.viewMode === '3d');
+        document.getElementById('vm-2d').classList.toggle('active', state.viewMode === '2d');
+        document.getElementById('vm-3d').classList.toggle('active', state.viewMode === '3d');
+        if (state.viewMode === '3d') setPaintMode('none');
+        resizeSVG();
+        renderMap();
+        if (state.h) {
+            updateStatus(state.viewMode === '3d'
+                ? '3D mesh - drag to orbit, shift-drag to pan, scroll to zoom'
+                : '2D map - ' + layers.base + ' base layer');
+        }
+    }
+
+    function setGenMode(mode) {
+        state.genMode = mode === 'fractal' || mode === 'patch' ? mode : 'volcanic';
+        document.getElementById('gm-volcanic').classList.toggle('active', state.genMode === 'volcanic');
+        document.getElementById('gm-fractal').classList.toggle('active', state.genMode === 'fractal');
+        document.getElementById('gm-patch').classList.toggle('active', state.genMode === 'patch');
+        document.getElementById('cmd-fractal').classList.toggle('disabled', state.genMode !== 'fractal');
+        document.getElementById('gen-hint').textContent = state.genMode === 'fractal'
+            ? 'Branching ridges grown outward from seed points.'
+            : state.genMode === 'patch'
+            ? 'A cluster of plangen tiles with deterministic fractal detail.'
+            : 'A central cone with scattered peaks, relaxed into an island.';
+    }
+
+    function loadPatchFile(input) {
+        var file = input.files && input.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+            try {
+                loadPatch(JSON.parse(reader.result));
+            } catch (err) {
+                updateStatus('Could not load patch: ' + err.message);
+            }
+            input.value = '';
+        };
+        reader.readAsText(file);
+    }
+
+    function loadPatch(patch) {
+        if (!patch || patch.format !== 'plangen-patch') {
+            throw new Error('not a plangen-patch file');
+        }
+        state.patch = patch;
+        var core = patch.tiles.filter(function (t) { return t.core; }).length;
+        document.getElementById('patch-info').textContent = 'Seed ' + patch.seed + ', tile ' + patch.startTile +
+            ': ' + core + ' core + ' + (patch.tiles.length - core) + ' halo tiles.';
+        generateNewMap('patch');
+    }
+
+    // Samples the patch fractal at every mesh vertex. Heights keep plangen's
+    // absolute scale (land 0..1, sea below 0), so no peaky() normalisation.
+    function patchTerrain(mesh) {
+        state.patchFractal = new PatchFractal(state.patch, {
+            levels: parseInt(document.getElementById('patch-levels').value),
+            roughness: parseFloat(document.getElementById('patch-roughness').value),
+            persistence: parseFloat(document.getElementById('patch-persistence').value)
+        });
+        var pf = state.patchFractal;
+        setupPatchInflow(mesh);
+        return mesh.map(function (v) { return pf.heightAtXY(v[0], v[1]); });
+    }
+
+    // Upstream water from plangen tiles that are off the map. Stored on the mesh
+    // as entry points; getFlux() adds each one at the lowest nearby vertex.
+    function setupPatchInflow(mesh) {
+        mesh.inflow = null;
+        state.patchInflow = [];
+        if (!document.getElementById('patch-inflow').checked) return;
+
+        var pf = state.patchFractal, n = mesh.vxs.length, box = 0.44;
+        var entries = pf.riverEntries(box, 0.4);
+
+        // Calibrate plangen runoff units against mesh flux (each vertex carries
+        // 1/n): an upstream tile then delivers what an on-map tile of the same
+        // runoff would.
+        var count = {};
+        for (var i = 0; i < n; i++) {
+            var t = pf.tileAtXY(mesh.vxs[i][0], mesh.vxs[i][1]);
+            if (t) count[t.id] = (count[t.id] || 0) + 1;
+        }
+        var area = 0, runoff = 0;
+        for (var i = 0; i < pf.tiles.length; i++) {
+            var t = pf.tiles[i];
+            if (t.elevation <= 0 || !(t.runoff > 0) || !count[t.id]) continue;
+            if (Math.abs(t.xy[0]) > box || Math.abs(t.xy[1]) > box) continue;
+            area += count[t.id] / n;
+            runoff += t.runoff;
+        }
+        if (!(runoff > 0)) return;
+        var k = area / runoff;
+
+        var r2 = 0.025 * 0.025;
+        for (var e = 0; e < entries.length; e++) {
+            var cands = [];
+            for (var i = 0; i < n; i++) {
+                var dx = mesh.vxs[i][0] - entries[e].x, dy = mesh.vxs[i][1] - entries[e].y;
+                if (dx * dx + dy * dy < r2 && !isnearedge(mesh, i)) cands.push(i);
+            }
+            if (!cands.length) continue;
+            state.patchInflow.push({ x: entries[e].x, y: entries[e].y, flux: entries[e].flow * k, cands: cands });
+        }
+        mesh.inflow = state.patchInflow.length ? state.patchInflow : null;
+    }
+
+    function togglePatchInflow() {
+        if (state.genMode !== 'patch' || !state.patchFractal || !state.mesh) return;
+        setupPatchInflow(state.mesh);
+        if (state.h) {
+            state.h.downhill = null;
+            state.h.river3d = null;
+        }
+        invalidateMapData();
+        renderMap();
+        updateStatus(state.patchInflow.length
+            ? state.patchInflow.length + ' plangen rivers flow in from off the map.'
+            : 'No river inflow.');
+    }
+
+    // Core outline segments chained into closed loops, in mesh coordinates.
+    function patchCoreLoops() {
+        var segs = state.patchFractal.coreOutline();
+        var keyOf = function (x, y) { return x.toFixed(6) + ',' + y.toFixed(6); };
+        var from = {};
+        for (var i = 0; i < segs.length; i++) {
+            var k0 = keyOf(segs[i][0], segs[i][1]), k1 = keyOf(segs[i][2], segs[i][3]);
+            (from[k0] = from[k0] || []).push(i);
+            (from[k1] = from[k1] || []).push(i);
+        }
+        var used = {}, loops = [];
+        for (var i = 0; i < segs.length; i++) {
+            if (used[i]) continue;
+            used[i] = true;
+            var loop = [[segs[i][0], segs[i][1]], [segs[i][2], segs[i][3]]];
+            for (;;) {
+                var end = loop[loop.length - 1], endKey = keyOf(end[0], end[1]);
+                var next = (from[endKey] || []).filter(function (j) { return !used[j]; })[0];
+                if (next === undefined) break;
+                used[next] = true;
+                var s = segs[next];
+                loop.push(keyOf(s[0], s[1]) === endKey ? [s[2], s[3]] : [s[0], s[1]]);
+            }
+            loops.push(loop);
+        }
+        return loops;
+    }
+
+    // Dims the halo and outlines the core tiles (the trustworthy part of the patch).
+    function drawPatchOverlay(svg) {
+        var loops = patchCoreLoops();
+        var d = 'M-500,-500H500V500H-500Z';
+        for (var i = 0; i < loops.length; i++) d += makeD3Path(loops[i]) + 'Z';
+        svg.append('path').attr('class', 'patch-halo').attr('d', d);
+        drawPaths(svg, 'patch-outline', loops);
+        var inflow = state.patchInflow || [];
+        var maxFlux = d3.max(inflow, function (e) { return e.flux; });
+        for (var i = 0; i < inflow.length; i++) {
+            svg.append('circle').attr('class', 'patch-inflow')
+                .attr('cx', 1000 * inflow[i].x).attr('cy', 1000 * inflow[i].y)
+                .attr('r', 5 + 12 * Math.sqrt(inflow[i].flux / maxFlux));
+        }
+    }
+
+    function setBaseLayer(name) {
+        layers.base = name;
+        syncLayerUI();
+        renderMap();
+    }
+
+    function setLayer(name, on) {
+        layers[name] = !!on;
+        syncLayerUI();
+        renderMap();
+    }
+
+    function applyPreset(name) {
+        var presets = {
+            elevation: { base: 'elevation', coast: true, rivers: false, slopes: false, borders: false, cities: false, labels: false },
+            terrain:   { base: 'terrain',   coast: true, rivers: true,  slopes: true,  borders: false, cities: false, labels: false },
+            full:      { base: 'terrain',   coast: true, rivers: true,  slopes: true,  borders: true,  cities: true,  labels: true },
+            value:     { base: 'value',     coast: true, rivers: false, slopes: false, borders: false, cities: false, labels: false }
+        };
+        var preset = presets[name];
+        if (!preset) return;
+        for (var k in preset) layers[k] = preset[k];
+        syncLayerUI();
+        if (state.viewMode === '3d') {
+            setViewMode('2d');
+            return;
+        }
+        renderMap();
+    }
+
+    function syncLayerUI() {
+        var names = ['elevation', 'terrain', 'territories', 'value'];
+        var titles = ['Elevation', 'Land &amp; Sea', 'Territories', 'Site Value'];
+        var radios = document.querySelectorAll('input[name="baselayer"]');
+        for (var i = 0; i < radios.length; i++) {
+            radios[i].checked = names[i] === layers.base;
+            radios[i].parentNode.classList.toggle('checked', radios[i].checked);
+            if (radios[i].checked) {
+                document.getElementById('baselayer-label').innerHTML = titles[i];
+            }
+        }
+        document.getElementById('value-controls').style.display = layers.base === 'value' ? 'block' : 'none';
+
+        var boxes = ['coast', 'rivers', 'slopes', 'borders', 'cities', 'labels'];
+        for (var i = 0; i < boxes.length; i++) {
+            var box = document.getElementById('layer-' + boxes[i]);
+            if (box) {
+                box.checked = !!layers[boxes[i]];
+                box.parentNode.classList.toggle('checked', box.checked);
+            }
+        }
+    }
+
+    function exportMap() {
+        if (state.viewMode === '3d') download3DPNG();
+        else downloadSVG();
+    }
+
+    function updateLegend(kind, ext) {
+        var el = document.getElementById('legend');
+        if (kind !== 'elevation' || !ext) {
+            el.style.display = 'none';
+            return;
+        }
+        document.getElementById('legend-land').style.background = rampCSS(LAND_RAMP);
+        document.getElementById('legend-sea').style.background = rampCSS(SEA_RAMP);
+        document.getElementById('legend-land-ends').textContent = '0 \u2192 ' + ext.hi.toFixed(2);
+        document.getElementById('legend-sea-ends').textContent = ext.lo.toFixed(2) + ' \u2192 0';
+        el.style.display = 'block';
     }
 
     // ============================================
     // MAIN FUNCTIONS
     // ============================================
-    function generateNewMap() {
-        updateStatus('Generating volcanic island terrain...');
-
-        var params = getParams();
+    // The raw heightfield, before sea level: either the volcanic cone or a
+    // branching fractal grown from seed points.
+    function buildBaseTerrain(mesh, mode) {
         var peakHeight = parseFloat(document.getElementById('peak-height').value);
-        var seaLevel = parseFloat(document.getElementById('sea-level').value);
+        var h;
 
-        // Generate mesh
-        state.mesh = generateGoodMesh(params.npts, params.extent);
-
-        // Create volcanic island terrain
-        var h = volcanicCone(state.mesh, peakHeight);
-
-        // Add some random mountains for variety
-        var mounts = mountains(state.mesh, 20, 0.08);
-        h = add(h, mounts);
-
-        // Relax terrain
-        for (var i = 0; i < 5; i++) {
-            h = relax(h);
+        if (mode === 'patch') {
+            return patchTerrain(mesh);
+        } else if (mode === 'fractal') {
+            h = fractalTerrain(mesh, peakHeight);
+            state.lastSegments = h.segmentCount;
+            for (var i = 0; i < 2; i++) {
+                h = relax(h);
+            }
+        } else {
+            h = volcanicCone(mesh, peakHeight);
+            h = add(h, mountains(mesh, 20, 0.08));
+            for (var i = 0; i < 5; i++) {
+                h = relax(h);
+            }
         }
 
-        // Apply peaky transformation
-        h = peaky(h);
+        return peaky(h);
+    }
 
-        // Store the pre-sea-level heights
-        state.hBeforeSeaLevel = h.slice();
-        state.hBeforeSeaLevel.mesh = state.mesh;
+    function applyBaseTerrain(mode) {
+        var h = buildBaseTerrain(state.mesh, mode);
+        if (mode === 'patch') {
+            // Start the water line at plangen's own sea level (height 0).
+            var below = h.filter(function (x) { return x <= 0; }).length / h.length;
+            document.getElementById('sea-level').value = below;
+            document.getElementById('sea-val').textContent = below.toFixed(2);
+        }
+        var seaLevel = parseFloat(document.getElementById('sea-level').value);
 
-        // Set sea level
         h = setSeaLevel(h, seaLevel);
         h = fillSinks(h);
         h = cleanCoast(h, 2);
 
+        state.hBase = cloneH(h);
+        state.hBeforeLast = null;
         state.h = h;
+        if (state.render) {
+            state.render.h = h;
+            state.render.cities = [];
+        }
+        return h;
+    }
+
+    function generateNewMap(mode) {
+        setGenMode(mode || state.genMode);
+        if (state.genMode === 'patch' && !state.patch) {
+            updateStatus('Load a plangen patch first (Generate \u2192 Load Patch).');
+            document.getElementById('patch-file').click();
+            return;
+        }
+        updateStatus(state.genMode === 'fractal'
+            ? 'Growing branching fractal terrain...'
+            : state.genMode === 'patch'
+            ? 'Refining plangen patch...'
+            : 'Generating volcanic island terrain...');
+
+        var params = getParams();
+        state.mesh = generateGoodMesh(params.npts, params.extent);
         state.render = {
             params: params,
-            h: h,
+            h: null,
             cities: []
         };
 
-        showHeightmap();
-        updateStatus('Volcanic island generated! Use controls to refine terrain.');
+        applyBaseTerrain(state.genMode);
+        state.valueCities = null;
+
+        var ran = applyRecipeToNewMap();
+        if (!ran) renderMap();
+        updateStatus(state.genMode === 'patch'
+            ? 'Plangen patch refined to ' + state.mesh.vxs.length + ' vertices. Core tiles are inside the dashed outline.'
+            : state.genMode === 'fractal'
+            ? 'Fractal land grown from ' + document.getElementById('fractal-seeds').value +
+              ' seed points (' + state.lastSegments + ' ridge segments).'
+            : 'Volcanic island generated! Use controls to refine terrain.');
+        if (ran) updateStatus(document.getElementById('status-bar').textContent + ' Recipe "' + state.recipe.name + '" applied.');
     }
 
     function regenerateTerrain() {
@@ -1412,288 +3760,704 @@
             return;
         }
 
+        var mode = state.genMode || 'volcanic';
         updateStatus('Regenerating terrain...');
 
-        var peakHeight = parseFloat(document.getElementById('peak-height').value);
-        var seaLevel = parseFloat(document.getElementById('sea-level').value);
+        applyBaseTerrain(mode);
+        state.valueCities = null;
 
-        var h = volcanicCone(state.mesh, peakHeight);
-        var mounts = mountains(state.mesh, 20, 0.08);
-        h = add(h, mounts);
-
-        for (var i = 0; i < 5; i++) {
-            h = relax(h);
-        }
-
-        h = peaky(h);
-
-        // Store the pre-sea-level heights
-        state.hBeforeSeaLevel = h.slice();
-        state.hBeforeSeaLevel.mesh = state.mesh;
-
-        h = setSeaLevel(h, seaLevel);
-        h = fillSinks(h);
-        h = cleanCoast(h, 2);
-
-        state.h = h;
-        state.render.h = h;
-        state.render.cities = [];
-
-        showHeightmap();
-        updateStatus('Terrain regenerated!');
+        var ran = applyRecipeToNewMap();
+        if (!ran) renderMap();
+        updateStatus('Terrain regenerated (' + mode + ' mode)!' + (ran ? ' Recipe "' + state.recipe.name + '" applied.' : ''));
     }
 
-    function syncHBeforeSeaLevel() {
-        if (!state.hBeforeSeaLevel || !state.mesh) return;
-        var seaLevel = parseFloat(document.getElementById('sea-level').value);
-        var delta = quantile(state.hBeforeSeaLevel, seaLevel);
-        state.hBeforeSeaLevel = state.h.slice();
-        state.hBeforeSeaLevel.mesh = state.mesh;
-        for (var i = 0; i < state.hBeforeSeaLevel.length; i++) {
-            state.hBeforeSeaLevel[i] += delta;
-        }
-    }
-
+    // The Terrain buttons run one step on the current map and append it to the recipe.
     function runErosion() {
-        if (!state.h) {
-            updateStatus('Please generate a map first!');
-            return;
-        }
+        var step = stepFromControls('erode');
+        updateStatus('Eroding and depositing over ' + step.passes + ' passes...');
+        if (!recordStep(step)) return;
 
-        var iters = parseInt(document.getElementById('erosion-iters').value);
-        var amount = parseFloat(document.getElementById('erosion-amount').value);
-
-        updateStatus('Running ' + iters + ' erosion iterations...');
-
-        state.h = doErosion(state.h, amount, iters);
-        state.render.h = state.h;
-        syncHBeforeSeaLevel();
-
-        refreshCurrentView();
-        updateStatus('Erosion complete!');
+        var result = state.lastErosion;
+        updateStatus('Erosion complete - cut ' + result.eroded.toFixed(2) +
+                     ', laid down ' + result.deposited.toFixed(2) +
+                     ' (' + Math.round(100 * result.deposited / (result.eroded || 1)) + '% of it kept on the map).');
     }
 
     function runShorelineCleanup() {
-        if (!state.h) {
-            updateStatus('Please generate a map first!');
-            return;
-        }
-
-        var iters = parseInt(document.getElementById('cleanup-iters').value);
-
-        updateStatus('Cleaning shoreline (' + iters + ' passes)...');
-
-        state.h = cleanCoast(state.h, iters);
-        state.render.h = state.h;
-        syncHBeforeSeaLevel();
-
-        refreshCurrentView();
+        var step = stepFromControls('coast');
+        updateStatus('Cleaning shoreline (' + step.passes + ' passes)...');
+        if (!recordStep(step)) return;
         updateStatus('Shoreline cleaned!');
     }
 
-    function showHeightmap() {
-        if (!state.h) return;
-
-        state.currentView = 'heightmap';
-        document.getElementById('cityvalue-controls').style.display = 'none';
-
-        svg.selectAll('*').remove();
-        visualizeVoronoi(svg, state.h);
-
-        // Draw sea level contour
-        var seaLevelContour = contour(state.h, 0);
-        drawPaths(svg, 'coast', seaLevelContour);
-
-        updateStatus('Showing heightmap view');
+    function runSmoothing() {
+        var step = stepFromControls('smooth');
+        updateStatus('Smoothing terrain (' + step.passes + ' passes)...');
+        if (!recordStep(step)) return;
+        updateStatus('Terrain smoothed (' + step.passes + ' passes at strength ' + step.strength + ').');
     }
 
-    function showTerrain() {
-        if (!state.h) return;
-
-        state.currentView = 'terrain';
-        document.getElementById('cityvalue-controls').style.display = 'none';
-
-        svg.selectAll('*').remove();
-
-        // Draw land/sea
-        var landSea = map(state.h, function(x) { return x > 0 ? 0.7 : 0.3; });
-        visualizeVoronoi(svg, landSea, 0, 1);
-
-        // Draw rivers and coasts
-        var rivers = getRivers(state.h, 0.01);
-        var coasts = contour(state.h, 0);
-        drawPaths(svg, 'river', rivers);
-        drawPaths(svg, 'coast', coasts);
-
-        // Draw slopes
-        visualizeSlopes(svg, {h: state.h});
-
-        updateStatus('Showing terrain view');
-    }
-
-    function showCityValue() {
-        if (!state.h) {
-            updateStatus('Please generate a map first!');
-            return;
-        }
-
-        state.currentView = 'cityvalue';
-        document.getElementById('cityvalue-controls').style.display = 'block';
-
-        updateCityValueView();
-    }
-
-    function updateCityValueView() {
-        if (!state.h || state.currentView !== 'cityvalue') return;
-
-        var n = parseInt(document.getElementById('cityvalue-n').value);
-        document.getElementById('cityvalue-n-val').textContent = n;
-
-        svg.selectAll('*').remove();
-
-        // Calculate city scores progressively
-        var tempCities = [];
-        for (var i = 0; i < n; i++) {
-            var score = cityScore(state.h, tempCities);
-            var newcity = d3.scan(score, d3.descending);
-            if (newcity !== undefined) {
-                tempCities.push(newcity);
+    // ============================================
+    // RECIPES
+    // ============================================
+    // A recipe is an ordered list of terrain steps replayed on the base terrain
+    // (the map as generated, with its first water line). The Terrain buttons,
+    // the water-line slider and the brush append steps as they run, so a session
+    // of manual edits is itself a recipe: any step can then be retuned,
+    // reordered or switched off and the whole thing replayed, saved, or run on
+    // the next map.
+    var RECIPE_STEPS = {
+        erode: {
+            label: 'Erode',
+            params: [
+                { key: 'passes', label: 'Passes', min: 1, max: 20, step: 1, value: 5 },
+                { key: 'strength', label: 'Strength', min: 0.05, max: 1, step: 0.05, value: 0.3 },
+                { key: 'concavity', label: 'Concavity', min: 0.2, max: 0.9, step: 0.05, value: 0.5 },
+                { key: 'steepness', label: 'Steepness', min: 0.3, max: 2, step: 0.1, value: 1 },
+                { key: 'deposition', label: 'Deposition', min: 0, max: 1, step: 0.05, value: 0.7 }
+            ],
+            summary: function (s) { return s.passes + ' passes \u00b7 strength ' + s.strength; },
+            apply: function (h, s) {
+                state.lastErosion = doErosion(h, s, s.passes);
+                return state.lastErosion.h;
+            }
+        },
+        smooth: {
+            label: 'Smooth',
+            params: [
+                { key: 'passes', label: 'Passes', min: 1, max: 10, step: 1, value: 2 },
+                { key: 'strength', label: 'Strength', min: 0.05, max: 1, step: 0.05, value: 0.5 },
+                { key: 'landOnly', label: 'Land only', type: 'bool', value: true }
+            ],
+            summary: function (s) { return s.passes + ' \u00d7 ' + s.strength + (s.landOnly ? ', land only' : ''); },
+            apply: function (h, s) { return doSmoothing(h, s.strength, s.passes, s.landOnly); }
+        },
+        coast: {
+            label: 'Clean coast',
+            params: [
+                { key: 'passes', label: 'Passes', min: 0, max: 10, step: 1, value: 3 }
+            ],
+            summary: function (s) { return s.passes + ' passes'; },
+            apply: function (h, s) { return cleanCoast(h, s.passes); }
+        },
+        sea: {
+            label: 'Water line',
+            params: [
+                { key: 'level', label: 'Share underwater', min: 0.05, max: 0.95, step: 0.01, value: 0.4 }
+            ],
+            summary: function (s) { return Math.round(s.level * 100) + '% underwater'; },
+            apply: function (h, s) { return fillSinks(setSeaLevel(h, s.level)); }
+        },
+        brush: {
+            label: 'Brush',
+            params: [],
+            summary: function (s) { return s.dabs.length + ' dabs'; },
+            apply: function (h, s) {
+                for (var i = 0; i < s.dabs.length; i++) {
+                    var d = s.dabs[i];
+                    brushDab(h, d[0], d[1], d[2], d[3], d[4]);
+                }
+                return h;
             }
         }
+    };
 
-        // Show the final city score after N cities
-        var finalScore = cityScore(state.h, tempCities);
-        visualizeVoronoi(svg, finalScore);
+    var RECIPE_PRESETS = [
+        { name: 'Gentle weathering', steps: [
+            { type: 'smooth', passes: 2, strength: 0.5, landOnly: true },
+            { type: 'erode', passes: 5, strength: 0.3, concavity: 0.5, steepness: 1, deposition: 0.7 },
+            { type: 'coast', passes: 3 }
+        ] },
+        { name: 'Rugged highlands', steps: [
+            { type: 'erode', passes: 10, strength: 0.5, concavity: 0.45, steepness: 1.4, deposition: 0.4 },
+            { type: 'coast', passes: 2 }
+        ] },
+        { name: 'Old worn land', steps: [
+            { type: 'erode', passes: 12, strength: 0.3, concavity: 0.6, steepness: 0.8, deposition: 0.9 },
+            { type: 'smooth', passes: 3, strength: 0.6, landOnly: true },
+            { type: 'coast', passes: 3 }
+        ] },
+        { name: 'Drowned coast', steps: [
+            { type: 'erode', passes: 8, strength: 0.6, concavity: 0.5, steepness: 1.2, deposition: 0.2 },
+            { type: 'sea', level: 0.55 },
+            { type: 'coast', passes: 1 }
+        ] }
+    ];
 
-        // Draw sea level contour
-        var seaLevelContour = contour(state.h, 0);
-        drawPaths(svg, 'coast', seaLevelContour);
-
-        updateStatus('Showing city value after ' + n + ' cities');
+    function cloneH(h) {
+        var c = h.slice();
+        c.mesh = h.mesh;
+        return c;
     }
 
-    function updateSeaLevel() {
-        var seaLevel = parseFloat(document.getElementById('sea-level').value);
-        document.getElementById('sea-val').textContent = seaLevel;
+    function newStep(type, values) {
+        var step = { type: type, on: true };
+        var params = RECIPE_STEPS[type].params;
+        for (var i = 0; i < params.length; i++) step[params[i].key] = params[i].value;
+        for (var k in values) step[k] = values[k];
+        return step;
+    }
 
-        if (!state.hBeforeSeaLevel || !state.mesh) return;
+    // A step carrying the settings currently in the Terrain popouts.
+    function stepFromControls(type) {
+        if (type === 'erode') {
+            var p = erosionParams();
+            p.passes = parseInt(document.getElementById('erosion-iters').value);
+            return newStep('erode', p);
+        }
+        if (type === 'smooth') {
+            return newStep('smooth', {
+                passes: parseInt(document.getElementById('smooth-iters').value),
+                strength: parseFloat(document.getElementById('smooth-strength').value),
+                landOnly: document.getElementById('smooth-land-only').checked
+            });
+        }
+        if (type === 'coast') {
+            return newStep('coast', { passes: parseInt(document.getElementById('cleanup-iters').value) });
+        }
+        return newStep('sea', { level: parseFloat(document.getElementById('sea-level').value) });
+    }
 
-        // Use the stored pre-sea-level heights
-        var h = state.hBeforeSeaLevel.slice();
-        h.mesh = state.mesh;
+    function applyRecipeStep(h, step) {
+        return RECIPE_STEPS[step.type].apply(cloneH(h), step);
+    }
 
-        // Apply new sea level
-        h = setSeaLevel(h, seaLevel);
-        h = fillSinks(h);
-
+    // Swap in new heights. keepSlider leaves the water-line slider alone while
+    // the user is dragging it.
+    function setTerrain(h, keepSlider) {
         state.h = h;
         state.render.h = h;
-
-        refreshCurrentView();
+        invalidateMapData();
+        if (!keepSlider) syncSeaSlider();
+        renderMap();
     }
 
-    function refreshCurrentView() {
+    function syncSeaSlider() {
         if (!state.h) return;
-
-        switch(state.currentView) {
-            case 'heightmap':
-                showHeightmap();
-                break;
-            case 'terrain':
-                showTerrain();
-                break;
-            case 'cityvalue':
-                updateCityValueView();
-                break;
-            default:
-                showHeightmap();
-        }
+        var below = state.h.filter(function (x) { return x <= 0; }).length / state.h.length;
+        document.getElementById('sea-level').value = below;
+        document.getElementById('sea-val').textContent = below.toFixed(2);
     }
 
-    function previewCities() {
-        if (!state.h) {
+    function runRecipe() {
+        if (!state.hBase) {
             updateStatus('Please generate a map first!');
             return;
         }
+        var t0 = performance.now();
+        var steps = state.recipe.steps;
+        var h = cloneH(state.hBase), before = h, count = 0;
+        for (var i = 0; i < steps.length; i++) {
+            if (!steps[i].on) continue;
+            before = h;
+            h = applyRecipeStep(h, steps[i]);
+            count++;
+        }
+        state.hBeforeLast = steps.length && steps[steps.length - 1].on ? before : null;
+        state.recipeStale = false;
+        state.lastRunMs = performance.now() - t0;
+        setTerrain(h);
+        renderRecipePanel();
+        updateStatus('Recipe "' + state.recipe.name + '": ' + count + ' step' + (count === 1 ? '' : 's') +
+                     ' replayed in ' + Math.round(state.lastRunMs) + ' ms.');
+    }
 
-        updateStatus('Placing cities...');
+    // Runs one step on the current map and appends it to the recipe.
+    function recordStep(step) {
+        if (!state.h) {
+            updateStatus('Please generate a map first!');
+            return null;
+        }
+        if (state.recipeStale) runRecipe();
+        state.hBeforeLast = state.h;
+        var h = applyRecipeStep(state.h, step);
+        state.recipe.steps.push(step);
+        setTerrain(h);
+        recipeSaved();
+        return h;
+    }
 
-        state.render.cities = [];
+    function applyRecipeToNewMap() {
+        if (!document.getElementById('recipe-auto').checked || !state.recipe.steps.length) return false;
+        runRecipe();
+        return true;
+    }
+
+    // A step was changed, moved, added or removed: the map no longer matches.
+    // Cheap maps rebuild straight away; slow ones wait for Run.
+    function recipeEdited() {
+        state.recipeStale = true;
+        recipeSaved();
+        if (state.hBase && state.lastRunMs < 1500) runRecipe();
+    }
+
+    function recipeSaved() {
+        try {
+            localStorage.setItem('fmc.recipe.current', JSON.stringify(state.recipe));
+        } catch (e) {}
+        renderRecipePanel();
+    }
+
+    function addRecipeStep(type) {
+        var step = stepFromControls(type);
+        if (state.h) {
+            recordStep(step);
+        } else {
+            state.recipe.steps.push(step);
+            recipeSaved();
+        }
+    }
+
+    function clearRecipe() {
+        state.recipe.steps = [];
+        state.openStep = -1;
+        recipeEdited();
+    }
+
+    function renameRecipe(name) {
+        state.recipe.name = name || 'Untitled';
+        try {
+            localStorage.setItem('fmc.recipe.current', JSON.stringify(state.recipe));
+        } catch (e) {}
+    }
+
+    function cleanRecipe(r) {
+        var steps = [];
+        for (var i = 0; i < (r.steps || []).length; i++) {
+            var st = r.steps[i];
+            if (!st || !RECIPE_STEPS[st.type]) continue;
+            var step = newStep(st.type, st);
+            if (st.type === 'brush' && !Array.isArray(step.dabs)) continue;
+            if (step.on === undefined) step.on = true;
+            steps.push(step);
+        }
+        return { name: r.name || 'Untitled', steps: steps };
+    }
+
+    function setRecipe(r) {
+        state.recipe = cleanRecipe(JSON.parse(JSON.stringify(r)));
+        state.openStep = -1;
+        document.getElementById('recipe-name').value = state.recipe.name;
+        recipeSaved();
+        if (state.hBase) runRecipe();
+    }
+
+    function recipeLibrary() {
+        try {
+            return JSON.parse(localStorage.getItem('fmc.recipes') || '{}');
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function fillRecipeLibrary() {
+        var sel = document.getElementById('recipe-library');
+        sel.innerHTML = '';
+        var head = document.createElement('option');
+        head.value = '';
+        head.textContent = 'Load a recipe\u2026';
+        sel.appendChild(head);
+        var addGroup = function (label, names, prefix) {
+            if (!names.length) return;
+            var g = document.createElement('optgroup');
+            g.label = label;
+            names.forEach(function (n) {
+                var o = document.createElement('option');
+                o.value = prefix + n;
+                o.textContent = n;
+                g.appendChild(o);
+            });
+            sel.appendChild(g);
+        };
+        addGroup('Saved', Object.keys(recipeLibrary()).sort(), 'saved:');
+        addGroup('Presets', RECIPE_PRESETS.map(function (r) { return r.name; }), 'preset:');
+    }
+
+    function loadRecipeFromLibrary(value) {
+        if (!value) return;
+        var r = null;
+        if (value.indexOf('preset:') === 0) {
+            r = RECIPE_PRESETS.filter(function (x) { return 'preset:' + x.name === value; })[0];
+        } else {
+            r = recipeLibrary()[value.slice(6)];
+        }
+        if (r) setRecipe(r);
+        document.getElementById('recipe-library').value = '';
+    }
+
+    function saveRecipeToLibrary() {
+        var lib = recipeLibrary();
+        lib[state.recipe.name] = state.recipe;
+        try {
+            localStorage.setItem('fmc.recipes', JSON.stringify(lib));
+            updateStatus('Saved recipe "' + state.recipe.name + '".');
+        } catch (e) {
+            updateStatus('Could not save: browser storage is unavailable.');
+        }
+        fillRecipeLibrary();
+    }
+
+    function deleteRecipeFromLibrary() {
+        var lib = recipeLibrary();
+        if (!lib[state.recipe.name]) {
+            updateStatus('No saved recipe named "' + state.recipe.name + '".');
+            return;
+        }
+        delete lib[state.recipe.name];
+        try {
+            localStorage.setItem('fmc.recipes', JSON.stringify(lib));
+        } catch (e) {}
+        fillRecipeLibrary();
+        updateStatus('Deleted saved recipe "' + state.recipe.name + '".');
+    }
+
+    function exportRecipe() {
+        var data = JSON.stringify({ format: 'fmc-recipe', version: 1, name: state.recipe.name, steps: state.recipe.steps }, null, 1);
+        var blob = new Blob([data], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = (state.recipe.name || 'recipe').replace(/[^\w\- ]+/g, '') + '.recipe.json';
+        link.click();
+        URL.revokeObjectURL(url);
+    }
+
+    function importRecipeFile(input) {
+        var file = input.files && input.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+            try {
+                var r = JSON.parse(reader.result);
+                if (r.format !== 'fmc-recipe') throw new Error('not a recipe file');
+                setRecipe(r);
+            } catch (err) {
+                updateStatus('Could not import recipe: ' + err.message);
+            }
+            input.value = '';
+        };
+        reader.readAsText(file);
+    }
+
+    function renderRecipePanel() {
+        var list = document.getElementById('recipe-steps');
+        list.innerHTML = '';
+        var steps = state.recipe.steps;
+        steps.forEach(function (step, i) {
+            var def = RECIPE_STEPS[step.type];
+            var li = document.createElement('li');
+            li.className = 'rstep' + (step.on ? '' : ' off');
+
+            var head = document.createElement('div');
+            head.className = 'rstep-head';
+            head.innerHTML = '<input type="checkbox"' + (step.on ? ' checked' : '') + ' title="Include this step">' +
+                '<span class="rstep-num">' + (i + 1) + '</span>' +
+                '<span class="rstep-name">' + def.label + '</span>' +
+                '<span class="rstep-sum">' + def.summary(step) + '</span>' +
+                '<button title="Move up">&#9650;</button><button title="Move down">&#9660;</button><button title="Remove">&#10005;</button>';
+            var bits = head.querySelectorAll('input, button');
+            bits[0].onclick = function (ev) { ev.stopPropagation(); };
+            bits[0].onchange = function () { step.on = this.checked; recipeEdited(); };
+            bits[1].onclick = function (ev) { ev.stopPropagation(); moveRecipeStep(i, -1); };
+            bits[2].onclick = function (ev) { ev.stopPropagation(); moveRecipeStep(i, 1); };
+            bits[3].onclick = function (ev) {
+                ev.stopPropagation();
+                steps.splice(i, 1);
+                state.openStep = -1;
+                recipeEdited();
+            };
+            head.onclick = function () {
+                state.openStep = state.openStep === i ? -1 : i;
+                renderRecipePanel();
+            };
+            li.appendChild(head);
+
+            if (state.openStep === i && def.params.length) {
+                var body = document.createElement('div');
+                body.className = 'rstep-body';
+                def.params.forEach(function (p) {
+                    var label = document.createElement('label');
+                    var input = document.createElement('input');
+                    if (p.type === 'bool') {
+                        input.type = 'checkbox';
+                        input.checked = !!step[p.key];
+                        label.textContent = p.label;
+                        label.appendChild(input);
+                        input.onchange = function () { step[p.key] = this.checked; recipeEdited(); };
+                        body.appendChild(label);
+                        return;
+                    }
+                    var val = document.createElement('span');
+                    val.textContent = step[p.key];
+                    label.textContent = p.label;
+                    label.appendChild(val);
+                    input.type = 'range';
+                    input.min = p.min;
+                    input.max = p.max;
+                    input.step = p.step;
+                    input.value = step[p.key];
+                    // Dragging updates the value; letting go rebuilds the map.
+                    input.oninput = function () {
+                        step[p.key] = parseFloat(this.value);
+                        val.textContent = this.value;
+                        head.querySelector('.rstep-sum').textContent = def.summary(step);
+                        state.recipeStale = true;
+                        document.getElementById('recipe-run').classList.add('stale');
+                    };
+                    input.onchange = function () { recipeEdited(); };
+                    body.appendChild(label);
+                    body.appendChild(input);
+                });
+                li.appendChild(body);
+            }
+            list.appendChild(li);
+        });
+        document.getElementById('recipe-run').classList.toggle('stale', state.recipeStale);
+        document.getElementById('recipe-hint').style.display = steps.length ? 'none' : '';
+    }
+
+    function moveRecipeStep(i, dir) {
+        var steps = state.recipe.steps, j = i + dir;
+        if (j < 0 || j >= steps.length) return;
+        var t = steps[i];
+        steps[i] = steps[j];
+        steps[j] = t;
+        if (state.openStep === i) state.openStep = j;
+        recipeEdited();
+    }
+
+    function toggleRecipePanel(show) {
+        var panel = document.getElementById('recipe-panel');
+        if (show === undefined) show = panel.classList.contains('hidden');
+        panel.classList.toggle('hidden', !show);
+        document.getElementById('btn-recipe').classList.toggle('active', show);
+        saveRecipePrefs();
+        resizeSVG();
+        renderMap();
+    }
+
+    function saveRecipePrefs() {
+        try {
+            localStorage.setItem('fmc.recipe.prefs', JSON.stringify({
+                panel: !document.getElementById('recipe-panel').classList.contains('hidden'),
+                auto: document.getElementById('recipe-auto').checked
+            }));
+        } catch (e) {}
+    }
+
+    function initRecipes() {
+        var prefs = {};
+        try {
+            prefs = JSON.parse(localStorage.getItem('fmc.recipe.prefs') || '{}');
+            var saved = localStorage.getItem('fmc.recipe.current');
+            if (saved) state.recipe = cleanRecipe(JSON.parse(saved));
+        } catch (e) {}
+        if (prefs.auto === false) document.getElementById('recipe-auto').checked = false;
+        document.getElementById('recipe-name').value = state.recipe.name;
+        var show = prefs.panel !== false;
+        document.getElementById('recipe-panel').classList.toggle('hidden', !show);
+        document.getElementById('btn-recipe').classList.toggle('active', show);
+        fillRecipeLibrary();
+        renderRecipePanel();
+    }
+
+    // ============================================
+    // RENDERING THE CURRENT LAYER STACK
+    // ============================================
+    function invalidateMapData() {
+        if (state.render) {
+            state.render.terr = null;
+            state.render.borders = null;
+        }
+    }
+
+    function ensureCities() {
+        if (!state.render) return;
         state.render.params.ncities = parseInt(document.getElementById('ncities').value);
         state.render.params.nterrs = parseInt(document.getElementById('nterrs').value);
-
-        placeCities(state.render);
-
-        showTerrain();
-        visualizeCities(svg, state.render);
-
-        updateStatus('Cities placed! ' + state.render.cities.length + ' cities shown.');
-    }
-
-    function previewTerritories() {
-        if (!state.h || !state.render.cities.length) {
-            previewCities();
+        if (!state.render.cities || !state.render.cities.length) {
+            state.render.cities = [];
+            placeCities(state.render);
         }
-
-        updateStatus('Calculating territories...');
-
-        state.render.terr = getTerritories(state.render);
-
-        // Visualize territories with colors
-        svg.selectAll('*').remove();
-
-        var terrColors = state.h.map(function(v, i) {
-            if (state.render.terr[i] === undefined) return 0;
-            var cityIdx = state.render.cities.indexOf(state.render.terr[i]);
-            return (cityIdx + 1) / (state.render.params.nterrs + 1);
-        });
-        terrColors.mesh = state.h.mesh;
-
-        visualizeVoronoi(svg, terrColors, 0, 1);
-
-        var borders = getBorders(state.render);
-        var coasts = contour(state.h, 0);
-        drawPaths(svg, 'border', borders);
-        drawPaths(svg, 'coast', coasts);
-
-        visualizeCities(svg, state.render);
-
-        updateStatus('Territories calculated!');
     }
 
-    function drawFullMap() {
+    function ensureTerritories() {
+        ensureCities();
+        if (!state.render.terr) state.render.terr = getTerritories(state.render);
+    }
+
+    function placeCitiesNow() {
         if (!state.h) {
-            updateStatus('Please generate a map first!');
+            updateStatus('Generate a map first.');
+            return;
+        }
+        updateStatus('Placing cities...');
+        state.render.cities = [];
+        invalidateMapData();
+        ensureCities();
+        layers.cities = true;
+        syncLayerUI();
+        renderMap();
+        updateStatus(state.render.cities.length + ' cities placed.');
+    }
+
+    function clearCities() {
+        if (!state.render) return;
+        state.render.cities = [];
+        invalidateMapData();
+        layers.cities = false;
+        layers.labels = false;
+        layers.borders = false;
+        if (layers.base === 'territories') layers.base = 'terrain';
+        syncLayerUI();
+        renderMap();
+        updateStatus('Cities cleared.');
+    }
+
+    function onTerritoryCountChange() {
+        var n = document.getElementById('nterrs').value;
+        document.getElementById('terrs-val').textContent = n;
+        if (state.render) {
+            state.render.params.nterrs = parseInt(n);
+            invalidateMapData();
+        }
+        if (layers.base === 'territories' || layers.borders || layers.labels) renderMap();
+    }
+
+    function onValueCountChange() {
+        document.getElementById('cityvalue-n-val').textContent = document.getElementById('cityvalue-n').value;
+        if (layers.base === 'value') renderMap();
+    }
+
+    function onSiteWeightChange(id) {
+        document.getElementById(id + '-val').textContent = parseFloat(document.getElementById(id).value).toFixed(1);
+        if (layers.base === 'value') renderMap();
+    }
+
+    function drawTerritoryBase() {
+        ensureTerritories();
+        var terr = state.render.terr;
+        var colors = state.h.map(function (v, i) {
+            if (terr[i] === undefined) return 0;
+            var idx = state.render.cities.indexOf(terr[i]);
+            return (idx + 1) / (state.render.params.nterrs + 1);
+        });
+        colors.mesh = state.h.mesh;
+        visualizeVoronoi(svg, colors, 0, 1);
+    }
+
+    function drawValueBase() {
+        var n = parseInt(document.getElementById('cityvalue-n').value);
+        var target = Math.max(n, parseInt(document.getElementById('ncities').value));
+
+        var temp = [];
+        for (var i = 0; i < n; i++) {
+            var step = cityScore(state.h, temp, target);
+            var pick = d3.scan(step, d3.descending);
+            if (pick !== undefined) temp.push(pick);
+        }
+        var score = cityScore(state.h, temp, target);
+
+        // Scale the colours to the scores on land only - the sea sits at
+        // -999999 and would otherwise squash every real difference flat.
+        var land = [];
+        for (var i = 0; i < score.length; i++) {
+            if (state.h[i] > 0 && score[i] > -1000) land.push(score[i]);
+        }
+        land.sort(d3.ascending);
+        var lo = land.length ? d3.quantile(land, 0.08) : 0;
+        var hi = land.length ? land[land.length - 1] : 1;
+        if (!(hi > lo)) hi = lo + 1e-6;
+
+        visualizeVoronoi(svg, score, lo, hi);
+        state.valueCities = temp;
+    }
+
+    // One pass over the layer stack: base layer first, then the overlays in
+    // the order they have to sit on top of each other.
+    function renderMap() {
+        if (!state.h) return;
+
+        var svgEl = document.getElementById('map-svg');
+        var canvas = document.getElementById('map-canvas-3d');
+
+        if (state.viewMode === '3d') {
+            svgEl.style.display = 'none';
+            canvas.style.display = 'block';
+            draw3D();
             return;
         }
 
-        updateStatus('Drawing complete map...');
+        svgEl.style.display = '';
+        canvas.style.display = 'none';
 
-        if (!state.render.cities.length) {
-            state.render.params.ncities = parseInt(document.getElementById('ncities').value);
-            state.render.params.nterrs = parseInt(document.getElementById('nterrs').value);
-            placeCities(state.render);
-        }
-
+        var h = state.h;
         svg.selectAll('*').remove();
 
-        // Background
-        var landSea = map(state.h, function(x) { return x > 0 ? 0.85 : 0.45; });
-        visualizeVoronoi(svg, landSea, 0, 1);
+        if (layers.base === 'terrain') {
+            visualizeVoronoi(svg, map(h, function (x) { return x > 0 ? 0.85 : 0.45; }), 0, 1);
+            updateLegend(null);
+        } else if (layers.base === 'territories') {
+            drawTerritoryBase();
+            updateLegend(null);
+        } else if (layers.base === 'value') {
+            drawValueBase();
+            updateLegend(null);
+        } else {
+            visualizeElevation(svg, h);
+            updateLegend('elevation', elevationExtremes(h));
+        }
 
-        state.render.rivers = getRivers(state.h, 0.01);
-        state.render.coasts = contour(state.h, 0);
-        state.render.terr = getTerritories(state.render);
-        state.render.borders = getBorders(state.render);
+        if (layers.rivers) {
+            state.render.rivers = getRivers(h, 0.01);
+            drawPaths(svg, 'river', state.render.rivers);
+        }
+        if (layers.coast) {
+            state.render.coasts = contour(h, 0);
+            drawPaths(svg, 'coast', state.render.coasts);
+        }
+        if (layers.borders) {
+            ensureTerritories();
+            state.render.borders = getBorders(state.render);
+            drawPaths(svg, 'border', state.render.borders);
+        }
+        if (layers.slopes) {
+            visualizeSlopes(svg, { h: h });
+        }
+        if (state.genMode === 'patch' && state.patchFractal) {
+            drawPatchOverlay(svg);
+        }
+        if (layers.cities || layers.labels) ensureCities();
+        if (layers.cities) visualizeCities(svg, state.render);
+        if (layers.labels) {
+            ensureTerritories();
+            drawLabels(svg, state.render);
+        }
+        if (layers.base === 'value' && state.valueCities && state.valueCities.length) {
+            visualizeCities(svg, { h: h, cities: state.valueCities, params: { nterrs: 0 } });
+        }
+    }
 
-        drawPaths(svg, 'river', state.render.rivers);
-        drawPaths(svg, 'coast', state.render.coasts);
-        drawPaths(svg, 'border', state.render.borders);
-        visualizeSlopes(svg, state.render);
-        visualizeCities(svg, state.render);
-        drawLabels(svg, state.render);
+    // The slider is a recipe step: the first move appends a water-line step,
+    // and further moves retune that step in place while it is still the last.
+    function updateSeaLevel() {
+        var seaLevel = parseFloat(document.getElementById('sea-level').value);
+        document.getElementById('sea-val').textContent = seaLevel.toFixed(2);
+        if (!state.h) return;
 
-        updateStatus('Complete map drawn with cities, territories, and labels!');
+        var steps = state.recipe.steps, last = steps[steps.length - 1];
+        if (last && last.type === 'sea' && last.on && state.hBeforeLast && !state.recipeStale) {
+            last.level = seaLevel;
+            setTerrain(applyRecipeStep(state.hBeforeLast, last), true);
+            recipeSaved();
+        } else {
+            if (state.recipeStale) runRecipe();
+            state.hBeforeLast = state.h;
+            var step = newStep('sea', { level: seaLevel });
+            steps.push(step);
+            setTerrain(applyRecipeStep(state.h, step), true);
+            recipeSaved();
+        }
     }
 
     // ============================================
@@ -1707,6 +4471,7 @@
         document.getElementById('btn-none').classList.remove('active');
 
         var modeText = document.getElementById('paint-mode-text');
+        document.getElementById('mode-indicator').style.display = mode === 'none' ? 'none' : 'block';
 
         if (mode === 'raise') {
             document.getElementById('btn-raise').classList.add('active');
@@ -1723,6 +4488,17 @@
         }
     }
 
+    function brushDab(h, x, y, brushSize, brushStrength, direction) {
+        for (var i = 0; i < h.length; i++) {
+            var vx = h.mesh.vxs[i];
+            var dist = Math.sqrt((vx[0] - x) * (vx[0] - x) + (vx[1] - y) * (vx[1] - y));
+            if (dist < brushSize) {
+                var strength = (1 - dist / brushSize) * brushStrength;
+                h[i] += direction * strength;
+            }
+        }
+    }
+
     function paintTerrain(x, y) {
         if (!state.h || state.paintMode === 'none') return;
 
@@ -1730,23 +4506,49 @@
         var brushStrength = parseFloat(document.getElementById('brush-strength').value);
         var direction = state.paintMode === 'raise' ? 1 : -1;
 
-        for (var i = 0; i < state.h.length; i++) {
-            var vx = state.h.mesh.vxs[i];
-            var dist = Math.sqrt((vx[0] - x) * (vx[0] - x) + (vx[1] - y) * (vx[1] - y));
-            if (dist < brushSize) {
-                var strength = (1 - dist / brushSize) * brushStrength;
-                state.h[i] += direction * strength;
-            }
+        brushDab(state.h, x, y, brushSize, brushStrength, direction);
+        if (state.stroke) {
+            state.stroke.dabs.push([Math.round(x * 1e4) / 1e4, Math.round(y * 1e4) / 1e4, brushSize, brushStrength, direction]);
         }
 
-        state.h.downhill = null; // Clear cached downhill
+        // Clear everything derived from the heights
+        state.h.downhill = null;
+        state.h.strategic = null;
+        state.h.surface = null;
+        state.h.river3d = null;
         state.render.h = state.h;
-        refreshCurrentView();
+        invalidateMapData();
+        renderMap();
     }
 
     // Mouse event handlers for painting
+    // A stroke joins the recipe's last step if that is already a brush step,
+    // otherwise it becomes a new brush step.
+    function startStroke() {
+        if (state.recipeStale) runRecipe();
+        var steps = state.recipe.steps, last = steps[steps.length - 1];
+        var merge = last && last.type === 'brush' && last.on && state.hBeforeLast;
+        state.stroke = { dabs: [], merge: !!merge, before: merge ? null : cloneH(state.h) };
+    }
+
+    function endStroke() {
+        var stroke = state.stroke;
+        state.stroke = null;
+        if (!stroke || !stroke.dabs.length) return;
+        var steps = state.recipe.steps;
+        if (stroke.merge) {
+            steps[steps.length - 1].dabs = steps[steps.length - 1].dabs.concat(stroke.dabs);
+        } else {
+            state.hBeforeLast = stroke.before;
+            steps.push(newStep('brush', { dabs: stroke.dabs }));
+        }
+        syncSeaSlider();
+        recipeSaved();
+    }
+
     svg.on('mousedown', function() {
-        if (state.paintMode !== 'none') {
+        if (state.paintMode !== 'none' && state.h) {
+            startStroke();
             state.isPainting = true;
             var coords = d3.mouse(this);
             var x = coords[0] / 1000;
@@ -1765,11 +4567,12 @@
     });
 
     svg.on('mouseup', function() {
-        if (state.isPainting) syncHBeforeSeaLevel();
+        if (state.isPainting) endStroke();
         state.isPainting = false;
     });
 
     svg.on('mouseleave', function() {
+        if (state.isPainting) endStroke();
         state.isPainting = false;
     });
 
@@ -1813,6 +4616,11 @@
     window.addEventListener('resize', resizeSVG);
 
     // Initialize
+    init3DControls();
+    setRibbonTab('generate');
+    setGenMode('volcanic');
+    syncLayerUI();
+    initRecipes();
     resizeSVG();
     svg.attr('viewBox', '-500 -500 1000 1000');
 
