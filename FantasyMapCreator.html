@@ -3845,8 +3845,9 @@
         var seaLevel = parseFloat(document.getElementById('sea-level').value);
 
         h = setSeaLevel(h, seaLevel);
+        edgeToSea(h);
         h = fillSinks(h);
-        h = cleanCoast(h, 2);
+        h = edgeToSea(cleanCoast(h, 2));
 
         state.hBase = cloneH(h);
         state.hBeforeLast = null;
@@ -4051,7 +4052,25 @@
     }
 
     function applyRecipeStep(h, step) {
-        return RECIPE_STEPS[step.type].apply(cloneH(h), step);
+        return edgeToSea(RECIPE_STEPS[step.type].apply(cloneH(h), step));
+    }
+
+    // Land may rise no faster than EDGE_SLOPE from the map's border, where it
+    // is held at sea level: the coast then closes along the edge instead of
+    // the land being cut off there. The sea floor is left alone. A cap rather
+    // than a scaling, so applying it twice changes nothing (recipes replay the
+    // same). Changes h in place and returns it.
+    var EDGE_SLOPE = 5;
+    var EDGE_MARGIN = 0.012;   // the outermost strip sits exactly at sea level
+    function edgeToSea(h) {
+        var w2 = h.mesh.extent.width / 2, h2 = h.mesh.extent.height / 2;
+        for (var i = 0; i < h.length; i++) {
+            if (!(h[i] > 0)) continue;
+            var v = h.mesh.vxs[i];
+            var cap = EDGE_SLOPE * (Math.min(w2 - Math.abs(v[0]), h2 - Math.abs(v[1])) - EDGE_MARGIN);
+            if (h[i] > cap) h[i] = cap > 0 ? cap : 0;
+        }
+        return h;
     }
 
     // Swap in new heights. keepSlider leaves the water-line slider alone while
@@ -4740,6 +4759,7 @@
         }
 
         brushDab(state.h, dab[0], dab[1], dab[2], dab[3], dab[4], dab[5], dab[6]);
+        edgeToSea(state.h);
         if (state.stroke) state.stroke.dabs.push(dab);
 
         // Clear everything derived from the heights
