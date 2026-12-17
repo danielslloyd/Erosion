@@ -96,7 +96,7 @@
         }
 
         .ribbon-body {
-            height: 104px;
+            height: 114px;
             padding: 5px 6px 0;
         }
 
@@ -407,9 +407,64 @@
             min-height: 0;
         }
 
+        #map-pane {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            background: var(--line);
+        }
+
+        #view-bar {
+            flex: none;
+            display: flex;
+            justify-content: center;
+            padding: 8px 0 0;
+        }
+
+        .seg {
+            display: flex;
+            background: var(--strip);
+            border: 1px solid var(--panel-2);
+            border-radius: 7px;
+            padding: 2px;
+        }
+
+        .seg button {
+            padding: 4px 16px;
+            font-size: 0.78em;
+            font-weight: 600;
+            color: var(--muted);
+            border-radius: 5px;
+        }
+
+        .seg button:hover { color: var(--text); }
+
+        .seg button.active {
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .gen-apply {
+            margin-top: 1px;
+            padding: 0 3px;
+            font-size: 0.66em;
+        }
+
+        .popout .rp-load {
+            width: 100%;
+            margin-bottom: 11px;
+            padding: 7px;
+            background: var(--line);
+            font-weight: 600;
+        }
+
+        .popout .rp-load:hover { background: var(--accent); }
+
         #map-container {
             flex: 1;
             min-width: 0;
+            min-height: 0;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -735,16 +790,19 @@
                                 <span class="cmd-glyph">&#9650;</span><span>Volcanic</span>
                             </button>
                         </div>
-                        <div class="cmd single">
+                        <div class="cmd">
                             <button class="cmd-main toggle" id="gm-fractal" onclick="setGenMode('fractal')">
                                 <span class="cmd-glyph">&#10040;</span><span>Fractal</span>
                             </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-fractal')">Settings &#9662;</button>
                         </div>
-                        <div class="cmd single">
+                        <div class="cmd">
                             <button class="cmd-main toggle" id="gm-patch" onclick="setGenMode('patch')">
-                                <span class="cmd-glyph">&#11041;</span><span>Plangen<br>Patch</span>
+                                <span class="cmd-glyph">&#11041;</span><span>Plangen Patch</span>
                             </button>
+                            <button class="cmd-more" onclick="openPopout(event, 'pop-patch')">Settings &#9662;</button>
                         </div>
+                        <input type="file" id="patch-file" accept=".json,application/json" style="display:none" onchange="loadPatchFile(this)">
                     </div>
                     <div class="rgroup-label">Generator</div>
                 </div>
@@ -753,42 +811,13 @@
                     <div class="rgroup-items">
                         <div class="cmd wide">
                             <button class="cmd-main" onclick="generateNewMap()">
-                                <span class="cmd-glyph">&#10022;</span><span>Generate<br>Map</span>
+                                <span class="cmd-glyph">&#10022;</span><span>Generate Map</span>
                             </button>
                             <button class="cmd-more" onclick="openPopout(event, 'pop-mesh')">Settings &#9662;</button>
-                        </div>
-                        <div class="cmd single wide">
-                            <button class="cmd-main" onclick="regenerateTerrain()">
-                                <span class="cmd-glyph">&#8635;</span><span>Reroll<br>Terrain</span>
-                            </button>
+                            <label class="rcheck gen-apply checked" title="Run the current recipe on every newly generated map"><input type="checkbox" id="recipe-auto" checked onchange="saveRecipePrefs(); this.parentNode.classList.toggle('checked', this.checked)"> Apply recipe</label>
                         </div>
                     </div>
                     <div class="rgroup-label">Build</div>
-                </div>
-
-                <div class="rgroup">
-                    <div class="rgroup-items">
-                        <div class="cmd wide" id="cmd-fractal">
-                            <button class="cmd-main" onclick="openPopout(event, 'pop-fractal')">
-                                <span class="cmd-glyph">&#10040;</span><span>Branching</span>
-                            </button>
-                            <button class="cmd-more" onclick="openPopout(event, 'pop-fractal')">Settings &#9662;</button>
-                        </div>
-                    </div>
-                    <div class="rgroup-label">Fractal</div>
-                </div>
-
-                <div class="rgroup">
-                    <div class="rgroup-items">
-                        <div class="cmd wide" id="cmd-patch">
-                            <button class="cmd-main" onclick="document.getElementById('patch-file').click()">
-                                <span class="cmd-glyph">&#11041;</span><span>Load<br>Patch</span>
-                            </button>
-                            <button class="cmd-more" onclick="openPopout(event, 'pop-patch')">Settings &#9662;</button>
-                        </div>
-                        <input type="file" id="patch-file" accept=".json,application/json" style="display:none" onchange="loadPatchFile(this)">
-                    </div>
-                    <div class="rgroup-label">Plangen</div>
                 </div>
             </div>
 
@@ -862,6 +891,11 @@
                             </button>
                         </div>
                         <div class="cmd single">
+                            <button class="cmd-main toggle" id="btn-level" onclick="setPaintMode('level')" title="Pull the ground toward the height where the stroke started">
+                                <span class="cmd-glyph">&#9644;</span><span>Level</span>
+                            </button>
+                        </div>
+                        <div class="cmd single">
                             <button class="cmd-main toggle active" id="btn-none" onclick="setPaintMode('none')">
                                 <span class="cmd-glyph">&#8856;</span><span>Off</span>
                             </button>
@@ -882,14 +916,19 @@
                             <input type="range" id="brush-strength" min="0.05" max="1.0" step="0.05" value="0.5" oninput="document.getElementById('strength-val').textContent=this.value">
                             <span class="rfield-val" id="strength-val">0.5</span>
                         </div>
+                        <div class="rfield" id="noise-field" title="Level only: roughen the levelled ground with fixed noise (0 = perfectly flat)">
+                            <span class="rfield-name">Noise</span>
+                            <input type="range" id="brush-noise" min="0" max="0.2" step="0.01" value="0" oninput="document.getElementById('noise-val').textContent=this.value">
+                            <span class="rfield-val" id="noise-val">0</span>
+                        </div>
                     </div>
                     <div class="rgroup-label">Brush</div>
                 </div>
 
                 <div class="rgroup">
                     <div class="rgroup-items rstack">
-                        <div class="rfield" style="max-width: 190px; white-space: normal; line-height: 1.5;">
-                            Pick a mode, then drag on the 2D map. Leaving this tab turns the brush off.
+                        <div class="rfield" style="max-width: 210px; white-space: normal; line-height: 1.5;">
+                            Pick a mode, then drag on the map. In 3D, right-drag orbits while the brush is on. Leaving this tab turns the brush off.
                         </div>
                     </div>
                     <div class="rgroup-label">How</div>
@@ -937,22 +976,6 @@
             <div class="ribbon-page" id="ribbon-view">
                 <div class="rgroup">
                     <div class="rgroup-items">
-                        <div class="cmd single">
-                            <button class="cmd-main toggle active" id="vm-2d" onclick="setViewMode('2d')">
-                                <span class="cmd-glyph">&#9638;</span><span>2D Map</span>
-                            </button>
-                        </div>
-                        <div class="cmd single">
-                            <button class="cmd-main toggle" id="vm-3d" onclick="setViewMode('3d')">
-                                <span class="cmd-glyph">&#9648;</span><span>3D Mesh</span>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="rgroup-label">View Mode</div>
-                </div>
-
-                <div class="rgroup only-2d">
-                    <div class="rgroup-items">
                         <div class="cmd wide" id="cmd-baselayer">
                             <button class="cmd-main" onclick="openPopout(event, 'pop-baselayer')">
                                 <span class="cmd-glyph">&#9703;</span><span id="baselayer-label">Elevation</span>
@@ -972,14 +995,14 @@
                         </div>
                         <div class="rstack">
                             <label class="rcheck only-2d"><input type="checkbox" id="layer-borders" onchange="setLayer('borders', this.checked)"> Borders</label>
-                            <label class="rcheck only-2d"><input type="checkbox" id="layer-cities" onchange="setLayer('cities', this.checked)"> Cities</label>
+                            <label class="rcheck"><input type="checkbox" id="layer-cities" onchange="setLayer('cities', this.checked)"> Cities</label>
                             <label class="rcheck only-2d"><input type="checkbox" id="layer-labels" onchange="setLayer('labels', this.checked)"> Labels</label>
                         </div>
                     </div>
                     <div class="rgroup-label">Overlays</div>
                 </div>
 
-                <div class="rgroup only-2d">
+                <div class="rgroup">
                     <div class="rgroup-items rcols">
                         <div class="rstack">
                             <button class="rbtn" onclick="applyPreset('elevation')">Elevation</button>
@@ -996,7 +1019,7 @@
                 <div class="rgroup">
                     <div class="rgroup-items">
                         <div class="cmd wide">
-                            <button class="cmd-main" onclick="setViewMode('3d')">
+                            <button class="cmd-main" onclick="openPopout(event, 'pop-3d')">
                                 <span class="cmd-glyph">&#9649;</span><span>3D<br>Display</span>
                             </button>
                             <button class="cmd-more" onclick="openPopout(event, 'pop-3d')">Settings &#9662;</button>
@@ -1062,6 +1085,7 @@
             <div class="popout-title">Plangen Patch</div>
             <div class="hint">Tiles exported from plangen ("Export Patch"), refined by deterministic midpoint displacement keyed on tile and corner ids, so neighbouring tiles always agree along their shared borders.</div>
             <div class="hint" id="patch-info">No patch loaded.</div>
+            <button class="rp-load" onclick="document.getElementById('patch-file').click()">&#11041; Load patch file&hellip;</button>
 
             <label>Detail Levels: <span class="range-value" id="plevels-val">6</span></label>
             <input type="range" id="patch-levels" min="2" max="10" value="6" oninput="document.getElementById('plevels-val').textContent=this.value">
@@ -1180,6 +1204,13 @@
     </div>
 
     <div id="workspace">
+        <div id="map-pane">
+        <div id="view-bar">
+            <div class="seg">
+                <button id="vm-2d" class="active" onclick="setViewMode('2d')">2D Map</button>
+                <button id="vm-3d" onclick="setViewMode('3d')">3D Mesh</button>
+            </div>
+        </div>
         <main id="map-container">
             <svg id="map-svg"></svg>
             <canvas id="map-canvas-3d"></canvas>
@@ -1199,6 +1230,7 @@
                 </div>
             </div>
         </main>
+        </div>
 
         <aside id="recipe-panel">
             <div class="rp-head">
@@ -1208,7 +1240,6 @@
             <div class="rp-row">
                 <button class="rp-btn primary" id="recipe-run" onclick="runRecipe()" title="Replay every step on the map as generated">&#9654; Run</button>
                 <button class="rp-btn" onclick="clearRecipe()" title="Remove all steps and return to the map as generated">Clear</button>
-                <label class="rp-check" title="Run this recipe on every newly generated map"><input type="checkbox" id="recipe-auto" checked onchange="saveRecipePrefs()"> Apply to new maps</label>
             </div>
             <div class="rp-row">
                 <select id="recipe-library" onchange="loadRecipeFromLibrary(this.value)"></select>
@@ -2576,7 +2607,6 @@
         for (var i = 0; i < h.mesh.edges.length; i++) {
             var e = h.mesh.edges[i];
             if (e[3] == undefined) continue;
-            if (isnearedge(h.mesh, e[0]) || isnearedge(h.mesh, e[1])) continue;
             if ((h[e[0]] > level && h[e[1]] <= level) ||
                 (h[e[1]] > level && h[e[0]] <= level)) {
                 edges.push([e[2], e[3]]);
@@ -2975,6 +3005,7 @@
             z: new Float32Array(count * 3),
             bin: new Uint8Array(count),
             land: new Uint8Array(count),
+            src: new Uint32Array(count),     // the h index each triangle came from
             ext: ext,
             binRGB: [],
             colorCache: []
@@ -2997,6 +3028,7 @@
                 var t = zm > 0 ? zm / ext.hi : 1 - zm / ext.lo;
                 var b = Math.round(clamp01(t) * (ELEV_BINS - 1));
                 surf.land[surf.n] = zm > 0 ? 1 : 0;
+                surf.src[surf.n] = i;
                 surf.bin[surf.n] = (zm > 0 ? ELEV_BINS : 0) + b;
                 surf.n++;
             }
@@ -3083,6 +3115,8 @@
         var wire = document.getElementById('show-wire-3d').checked;
         var withRivers = layers.rivers;
         var sunDeg = parseFloat(document.getElementById('sun-azimuth').value);
+        var field = overlayField3D(h);
+        var fieldCache = {};
 
         ctx.setTransform(view3d.dpr, 0, 0, view3d.dpr, 0, 0);
         var sky = ctx.createLinearGradient(0, 0, 0, size);
@@ -3171,6 +3205,13 @@
         }
         order.sort(function (a, b) { return depth[a] - depth[b]; });
 
+        // Kept for picking: the brush in 3D finds what lies under the cursor.
+        view3d.order = order;
+        view3d.surf = surf;
+        view3d.flatSea = flatSea;
+        view3d.cam = { rx: rx, ry: ry, ux: ux, uy: uy, uz: uz, fx: fx, fy: fy, fz: fz,
+                       D: D, scale: scale, ox: ox, oy: oy, zc: zc, vscale: vscale };
+
         // Flat water: one plane at sea level, drawn before the land. Everything
         // above it is land, so nothing needs to be sorted against it.
         if (flatSea) {
@@ -3195,8 +3236,28 @@
                 var b = project(s.bx, s.by, s.bz);
                 rivers.push({ d: (a[2] + b[2]) / 2, x1: a[0], y1: a[1], x2: b[0], y2: b[1], w: s.w });
             }
-            rivers.sort(function (a, b) { return a.d - b.d; });
         }
+
+        // Cities stand on the ground (or the water surface) and sort in with
+        // the rivers, so a ridge in front hides them.
+        var cityList = null, bigCount = 0;
+        if (layers.base === 'value' && state.valueCities && state.valueCities.length) {
+            cityList = state.valueCities;
+            bigCount = cityList.length;
+        } else if (layers.cities || layers.labels) {
+            ensureCities();
+            cityList = state.render.cities;
+            bigCount = state.render.params.nterrs;
+        }
+        if (cityList) {
+            for (var i = 0; i < cityList.length; i++) {
+                var c = cityList[i];
+                var z = h[c] > 0 ? h[c] : 0;
+                var p = project(h.mesh.vxs[c][0], h.mesh.vxs[c][1], z);
+                rivers.push({ city: true, d: p[2] + 0.02, x: p[0], y: p[1], r: i < bigCount ? 6 : 3.5 });
+            }
+        }
+        rivers.sort(function (a, b) { return a.d - b.d; });
 
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
@@ -3218,16 +3279,42 @@
             ctx.lineTo(px[o + 1], py[o + 1]);
             ctx.lineTo(px[o + 2], py[o + 2]);
             ctx.closePath();
-            ctx.fillStyle = shadedColor(surf, surf.bin[t], shade[t]);
+            if (field && surf.land[t]) {
+                var fb = Math.round(clamp01(field[surf.src[t]]) * 47);
+                var sl = Math.round(clamp01(shade[t]) * (SHADE_LEVELS - 1));
+                var key = fb * SHADE_LEVELS + sl;
+                var col = fieldCache[key];
+                if (col === undefined) {
+                    var base = d3.rgb(d3.interpolateViridis(fb / 47));
+                    var m = 0.35 + 0.78 * (sl / (SHADE_LEVELS - 1));
+                    col = fieldCache[key] = 'rgb(' + Math.min(255, Math.round(base.r * m)) + ',' +
+                        Math.min(255, Math.round(base.g * m)) + ',' + Math.min(255, Math.round(base.b * m)) + ')';
+                }
+                ctx.fillStyle = col;
+            } else {
+                ctx.fillStyle = shadedColor(surf, surf.bin[t], shade[t]);
+            }
             ctx.fill();
             if (wire) ctx.stroke();
         }
         while (ri < rivers.length) drawRiver3D(ctx, rivers[ri++]);
 
-        updateLegend('elevation', surf.ext);
+        updateLegend(field ? null : 'elevation', surf.ext);
     }
 
     function drawRiver3D(ctx, r) {
+        if (r.city) {
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, r.r, 0, 2 * Math.PI);
+            ctx.fillStyle = '#fff';
+            ctx.fill();
+            ctx.lineWidth = r.r > 4 ? 2.5 : 1.8;
+            ctx.strokeStyle = '#000';
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+            ctx.lineWidth = 0.4;
+            return;
+        }
         ctx.save();
         ctx.strokeStyle = 'rgba(70,150,205,0.95)';
         ctx.lineWidth = r.w;
@@ -3243,16 +3330,33 @@
         view3d.canvas = canvas;
         view3d.ctx = canvas.getContext('2d');
 
+        // With the brush on, the left button paints and the right button
+        // orbits (shift pans); with it off, any button moves the camera.
+        canvas.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+
         canvas.addEventListener('mousedown', function (ev) {
+            ev.preventDefault();
+            if (ev.button === 0 && state.paintMode !== 'none' && state.h) {
+                var p = pick3D(ev);
+                view3d.painting = true;
+                startStroke();
+                state.isPainting = true;
+                if (p) paintTerrain(p[0], p[1]);
+                return;
+            }
             view3d.dragging = true;
             view3d.panning = ev.shiftKey;
             view3d.lastX = ev.clientX;
             view3d.lastY = ev.clientY;
             canvas.classList.add('dragging');
-            ev.preventDefault();
         });
 
         window.addEventListener('mousemove', function (ev) {
+            if (view3d.painting) {
+                var p = pick3D(ev);
+                if (p) paintTerrain(p[0], p[1]);
+                return;
+            }
             if (!view3d.dragging) return;
             var dx = ev.clientX - view3d.lastX;
             var dy = ev.clientY - view3d.lastY;
@@ -3271,6 +3375,11 @@
         });
 
         window.addEventListener('mouseup', function () {
+            if (view3d.painting) {
+                view3d.painting = false;
+                state.isPainting = false;
+                endStroke();
+            }
             view3d.dragging = false;
             canvas.classList.remove('dragging');
         });
@@ -3282,6 +3391,41 @@
             ev.preventDefault();
             request3D();
         }, { passive: false });
+    }
+
+    // Map coordinates under the mouse in the 3D view: the nearest drawn
+    // triangle containing the point, else the sea-level plane.
+    function pick3D(ev) {
+        var cam = view3d.cam, surf = view3d.surf, order = view3d.order;
+        if (!cam || !surf || !order) return null;
+        var box = view3d.canvas.getBoundingClientRect();
+        var sx = ev.clientX - box.left, sy = ev.clientY - box.top;
+        var px = view3d.px, py = view3d.py;
+
+        for (var li = order.length - 1; li >= 0; li--) {
+            var o = order[li] * 3;
+            var x0 = px[o], y0 = py[o], x1 = px[o + 1], y1 = py[o + 1], x2 = px[o + 2], y2 = py[o + 2];
+            var det = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2);
+            if (Math.abs(det) < 1e-9) continue;
+            var a = ((y1 - y2) * (sx - x2) + (x2 - x1) * (sy - y2)) / det;
+            if (a < 0 || a > 1) continue;
+            var b = ((y2 - y0) * (sx - x2) + (x0 - x2) * (sy - y2)) / det;
+            if (b < 0 || a + b > 1) continue;
+            var c = 1 - a - b;
+            return [a * surf.x[o] + b * surf.x[o + 1] + c * surf.x[o + 2],
+                    a * surf.y[o] + b * surf.y[o + 1] + c * surf.y[o + 2]];
+        }
+
+        // Solve the projection backwards for a point on the plane z = 0.
+        var A = (sx - cam.ox) / cam.scale, B = -(sy - cam.oy) / cam.scale;
+        var wz = -cam.zc, D = cam.D, k = D - wz * cam.fz;
+        var m11 = D * cam.rx + A * cam.fx, m12 = D * cam.ry + A * cam.fy, r1 = A * k;
+        var m21 = D * cam.ux + B * cam.fx, m22 = D * cam.uy + B * cam.fy, r2 = B * k - D * wz * cam.uz;
+        var det2 = m11 * m22 - m12 * m21;
+        if (Math.abs(det2) < 1e-12) return null;
+        var x = (r1 * m22 - m12 * r2) / det2, y = (m11 * r2 - r1 * m21) / det2;
+        if (Math.abs(x) > 0.5 || Math.abs(y) > 0.5) return null;
+        return [x, y];
     }
 
     function download3DPNG() {
@@ -3434,7 +3578,7 @@
         document.body.classList.toggle('mode-3d', state.viewMode === '3d');
         document.getElementById('vm-2d').classList.toggle('active', state.viewMode === '2d');
         document.getElementById('vm-3d').classList.toggle('active', state.viewMode === '3d');
-        if (state.viewMode === '3d') setPaintMode('none');
+        setPaintMode(state.paintMode);   // refresh the brush hint for this view
         resizeSVG();
         renderMap();
         if (state.h) {
@@ -3449,7 +3593,6 @@
         document.getElementById('gm-volcanic').classList.toggle('active', state.genMode === 'volcanic');
         document.getElementById('gm-fractal').classList.toggle('active', state.genMode === 'fractal');
         document.getElementById('gm-patch').classList.toggle('active', state.genMode === 'patch');
-        document.getElementById('cmd-fractal').classList.toggle('disabled', state.genMode !== 'fractal');
         document.getElementById('gen-hint').textContent = state.genMode === 'fractal'
             ? 'Branching ridges grown outward from seed points.'
             : state.genMode === 'patch'
@@ -3619,10 +3762,6 @@
         if (!preset) return;
         for (var k in preset) layers[k] = preset[k];
         syncLayerUI();
-        if (state.viewMode === '3d') {
-            setViewMode('2d');
-            return;
-        }
         renderMap();
     }
 
@@ -3722,7 +3861,7 @@
     function generateNewMap(mode) {
         setGenMode(mode || state.genMode);
         if (state.genMode === 'patch' && !state.patch) {
-            updateStatus('Load a plangen patch first (Generate \u2192 Load Patch).');
+            updateStatus('Load a plangen patch first (Plangen Patch \u2192 Settings \u2192 Load patch file).');
             document.getElementById('patch-file').click();
             return;
         }
@@ -3733,7 +3872,17 @@
             : 'Generating volcanic island terrain...');
 
         var params = getParams();
-        state.mesh = generateGoodMesh(params.npts, params.extent);
+        // The mesh only depends on the point count, so keep it while that is
+        // unchanged: a new map is then just new terrain on the same points.
+        var meshKept = state.mesh && state.meshNpts === params.npts;
+        if (!meshKept) {
+            state.mesh = generateGoodMesh(params.npts, params.extent);
+            state.meshNpts = params.npts;
+        }
+        if (state.genMode !== 'patch') {
+            state.mesh.inflow = null;      // plangen river entries only belong to patch maps
+            state.patchInflow = [];
+        }
         state.render = {
             params: params,
             h: null,
@@ -3752,23 +3901,6 @@
               ' seed points (' + state.lastSegments + ' ridge segments).'
             : 'Volcanic island generated! Use controls to refine terrain.');
         if (ran) updateStatus(document.getElementById('status-bar').textContent + ' Recipe "' + state.recipe.name + '" applied.');
-    }
-
-    function regenerateTerrain() {
-        if (!state.mesh) {
-            updateStatus('Please generate a map first!');
-            return;
-        }
-
-        var mode = state.genMode || 'volcanic';
-        updateStatus('Regenerating terrain...');
-
-        applyBaseTerrain(mode);
-        state.valueCities = null;
-
-        var ran = applyRecipeToNewMap();
-        if (!ran) renderMap();
-        updateStatus('Terrain regenerated (' + mode + ' mode)!' + (ran ? ' Recipe "' + state.recipe.name + '" applied.' : ''));
     }
 
     // The Terrain buttons run one step on the current map and append it to the recipe.
@@ -3855,7 +3987,7 @@
             apply: function (h, s) {
                 for (var i = 0; i < s.dabs.length; i++) {
                     var d = s.dabs[i];
-                    brushDab(h, d[0], d[1], d[2], d[3], d[4]);
+                    brushDab(h, d[0], d[1], d[2], d[3], d[4], d[5], d[6]);
                 }
                 return h;
             }
@@ -3977,7 +4109,20 @@
         return h;
     }
 
+    // Brush strokes were painted onto one particular map, so a freshly
+    // generated map drops them from the recipe and keeps the rest.
+    function dropBrushSteps() {
+        var steps = state.recipe.steps;
+        var kept = steps.filter(function (s) { return s.type !== 'brush'; });
+        if (kept.length === steps.length) return 0;
+        state.recipe.steps = kept;
+        state.openStep = -1;
+        recipeSaved();
+        return steps.length - kept.length;
+    }
+
     function applyRecipeToNewMap() {
+        dropBrushSteps();
         if (!document.getElementById('recipe-auto').checked || !state.recipe.steps.length) return false;
         runRecipe();
         return true;
@@ -4252,7 +4397,10 @@
             var saved = localStorage.getItem('fmc.recipe.current');
             if (saved) state.recipe = cleanRecipe(JSON.parse(saved));
         } catch (e) {}
-        if (prefs.auto === false) document.getElementById('recipe-auto').checked = false;
+        if (prefs.auto === false) {
+            document.getElementById('recipe-auto').checked = false;
+            document.getElementById('recipe-auto').parentNode.classList.remove('checked');
+        }
         document.getElementById('recipe-name').value = state.recipe.name;
         var show = prefs.panel !== false;
         document.getElementById('recipe-panel').classList.toggle('hidden', !show);
@@ -4347,8 +4495,18 @@
     }
 
     function drawValueBase() {
+        var v = computeValueField();
+        visualizeVoronoi(svg, v.score, v.lo, v.hi);
+        state.valueCities = v.cities;
+    }
+
+    // Site score at every vertex after placing the first n cities greedily.
+    // Cached on the heights, since the 3D view redraws it every frame.
+    function computeValueField() {
         var n = parseInt(document.getElementById('cityvalue-n').value);
         var target = Math.max(n, parseInt(document.getElementById('ncities').value));
+        var key = JSON.stringify([n, target, siteWeights()]);
+        if (state.h.valueCache && state.h.valueCache.key === key) return state.h.valueCache;
 
         var temp = [];
         for (var i = 0; i < n; i++) {
@@ -4369,8 +4527,31 @@
         var hi = land.length ? land[land.length - 1] : 1;
         if (!(hi > lo)) hi = lo + 1e-6;
 
-        visualizeVoronoi(svg, score, lo, hi);
-        state.valueCities = temp;
+        state.h.valueCache = { key: key, score: score, lo: lo, hi: hi, cities: temp };
+        return state.h.valueCache;
+    }
+
+    // The base layer as a 0..1 value per vertex for the 3D view to colour with,
+    // or null to colour by elevation.
+    function overlayField3D(h) {
+        var f = null;
+        if (layers.base === 'value') {
+            var v = computeValueField();
+            state.valueCities = v.cities;
+            f = new Float32Array(h.length);
+            for (var i = 0; i < h.length; i++) {
+                var x = v.score[i];
+                f[i] = x > v.hi ? 1 : x < v.lo ? 0 : (x - v.lo) / (v.hi - v.lo);
+            }
+        } else if (layers.base === 'territories') {
+            ensureTerritories();
+            var terr = state.render.terr;
+            f = new Float32Array(h.length);
+            for (var i = 0; i < h.length; i++) {
+                f[i] = terr[i] === undefined ? 0 : (state.render.cities.indexOf(terr[i]) + 1) / (state.render.params.nterrs + 1);
+            }
+        }
+        return f;
     }
 
     // One pass over the layer stack: base layer first, then the overlays in
@@ -4466,37 +4647,77 @@
     function setPaintMode(mode) {
         state.paintMode = mode;
 
-        document.getElementById('btn-raise').classList.remove('active');
-        document.getElementById('btn-lower').classList.remove('active');
-        document.getElementById('btn-none').classList.remove('active');
+        if (mode !== 'raise' && mode !== 'lower' && mode !== 'level') mode = 'none';
+        state.paintMode = mode;
+
+        var names = { raise: 'Raise', lower: 'Lower', level: 'Level', none: 'Off' };
+        for (var k in names) {
+            document.getElementById('btn-' + k).classList.toggle('active', k === mode);
+        }
+        document.getElementById('noise-field').style.opacity = mode === 'level' ? '' : '0.45';
 
         var modeText = document.getElementById('paint-mode-text');
         document.getElementById('mode-indicator').style.display = mode === 'none' ? 'none' : 'block';
-
-        if (mode === 'raise') {
-            document.getElementById('btn-raise').classList.add('active');
-            modeText.textContent = 'Raise';
-            modeText.className = 'mode-active';
-        } else if (mode === 'lower') {
-            document.getElementById('btn-lower').classList.add('active');
-            modeText.textContent = 'Lower';
-            modeText.className = 'mode-active';
-        } else {
-            document.getElementById('btn-none').classList.add('active');
-            modeText.textContent = 'Off';
-            modeText.className = 'mode-inactive';
-        }
+        modeText.textContent = names[mode] + (mode !== 'none' && state.viewMode === '3d' ? ' · right-drag to orbit' : '');
+        modeText.className = mode === 'none' ? 'mode-inactive' : 'mode-active';
+        if (view3d.canvas) view3d.canvas.style.cursor = mode === 'none' ? '' : 'crosshair';
     }
 
-    function brushDab(h, x, y, brushSize, brushStrength, direction) {
+    // Smooth value noise fixed to the map, in [-1, 1]. Being a function of
+    // position alone, levelling converges on the same rough surface however
+    // often it is brushed, and a recipe replays it exactly.
+    function latticeHash(ix, iy) {
+        var n = (ix * 374761393 + iy * 668265263) | 0;
+        n = Math.imul(n ^ (n >>> 13), 1274126177);
+        n ^= n >>> 16;
+        return (n & 0xffff) / 32767.5 - 1;
+    }
+
+    function valueNoise(x, y) {
+        var ix = Math.floor(x), iy = Math.floor(y);
+        var fx = x - ix, fy = y - iy;
+        fx = fx * fx * (3 - 2 * fx);
+        fy = fy * fy * (3 - 2 * fy);
+        var a = latticeHash(ix, iy), b = latticeHash(ix + 1, iy);
+        var c = latticeHash(ix, iy + 1), d = latticeHash(ix + 1, iy + 1);
+        return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
+    }
+
+    function groundNoise(x, y) {
+        return 0.65 * valueNoise(x * 28, y * 28) + 0.35 * valueNoise(x * 70 + 17.3, y * 70 - 9.1);
+    }
+
+    // A dab is [x, y, size, strength, direction] for raise (1) and lower (-1),
+    // and [x, y, size, strength, 0, target, noise] for level.
+    function brushDab(h, x, y, brushSize, brushStrength, direction, target, noise) {
         for (var i = 0; i < h.length; i++) {
             var vx = h.mesh.vxs[i];
             var dist = Math.sqrt((vx[0] - x) * (vx[0] - x) + (vx[1] - y) * (vx[1] - y));
             if (dist < brushSize) {
                 var strength = (1 - dist / brushSize) * brushStrength;
-                h[i] += direction * strength;
+                if (direction === 0) {
+                    var goal = target + (noise ? noise * groundNoise(vx[0], vx[1]) : 0);
+                    h[i] += (goal - h[i]) * Math.min(1, strength);
+                } else {
+                    h[i] += direction * strength;
+                }
             }
         }
+    }
+
+    // Weighted mean height under the brush: what Level pulls toward.
+    function heightUnderBrush(h, x, y, brushSize) {
+        var sum = 0, wsum = 0;
+        for (var i = 0; i < h.length; i++) {
+            var vx = h.mesh.vxs[i];
+            var dist = Math.sqrt((vx[0] - x) * (vx[0] - x) + (vx[1] - y) * (vx[1] - y));
+            if (dist < brushSize) {
+                var w = 1 - dist / brushSize;
+                sum += w * h[i];
+                wsum += w;
+            }
+        }
+        return wsum > 0 ? sum / wsum : 0;
     }
 
     function paintTerrain(x, y) {
@@ -4504,21 +4725,33 @@
 
         var brushSize = parseFloat(document.getElementById('brush-size').value);
         var brushStrength = parseFloat(document.getElementById('brush-strength').value);
-        var direction = state.paintMode === 'raise' ? 1 : -1;
+        var r4 = function (v) { return Math.round(v * 1e4) / 1e4; };
+        var dab;
 
-        brushDab(state.h, x, y, brushSize, brushStrength, direction);
-        if (state.stroke) {
-            state.stroke.dabs.push([Math.round(x * 1e4) / 1e4, Math.round(y * 1e4) / 1e4, brushSize, brushStrength, direction]);
+        if (state.paintMode === 'level') {
+            if (state.stroke && state.stroke.target === undefined) {
+                state.stroke.target = heightUnderBrush(state.h, x, y, brushSize);
+            }
+            var target = state.stroke ? state.stroke.target : heightUnderBrush(state.h, x, y, brushSize);
+            var noise = parseFloat(document.getElementById('brush-noise').value);
+            dab = [r4(x), r4(y), brushSize, brushStrength, 0, Math.round(target * 1e5) / 1e5, noise];
+        } else {
+            dab = [r4(x), r4(y), brushSize, brushStrength, state.paintMode === 'raise' ? 1 : -1];
         }
+
+        brushDab(state.h, dab[0], dab[1], dab[2], dab[3], dab[4], dab[5], dab[6]);
+        if (state.stroke) state.stroke.dabs.push(dab);
 
         // Clear everything derived from the heights
         state.h.downhill = null;
         state.h.strategic = null;
         state.h.surface = null;
         state.h.river3d = null;
+        state.h.valueCache = null;
         state.render.h = state.h;
         invalidateMapData();
-        renderMap();
+        if (state.viewMode === '3d') request3D();
+        else renderMap();
     }
 
     // Mouse event handlers for painting
